@@ -1,0 +1,615 @@
+import React, { forwardRef } from 'react';
+import type { PosterConfig, BadgeStyle, BgPattern, TemplateKey } from '../types';
+import { THEMES } from '../themes';
+import { DIMENSIONS } from '../types';
+
+interface Props { config: PosterConfig; }
+
+const PosterCanvas = forwardRef<HTMLDivElement, Props>(({ config }, ref) => {
+    const th = THEMES[config.theme];
+    const dim = DIMENSIONS[config.dimension];
+    const W = dim.w;
+    const H = dim.h;
+    const acc = config.accentColor ?? th.priceBg; // custom accent or theme default
+
+    const feats = config.features.filter(f => f.trim()).slice(0, 5);
+
+    return (
+        <div ref={ref} style={{
+            position: 'relative', width: W, height: H, overflow: 'hidden',
+            fontFamily: "'Outfit','Inter',sans-serif"
+        }}>
+            {/* Background */}
+            <BgLayer W={W} H={H} theme={th} accent={acc} pattern={config.bgPattern} />
+
+            {/* Render chosen template */}
+            {config.template === 'classic' && <ClassicLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
+            {config.template === 'bold_center' && <BoldCenterLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
+            {config.template === 'side_split' && <SideSplitLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
+            {config.template === 'luxury' && <LuxuryLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
+        </div>
+    );
+});
+
+PosterCanvas.displayName = 'PosterCanvas';
+export default PosterCanvas;
+
+/* ═══════════════════════════════════════════════════════════
+   BACKGROUND LAYER
+═══════════════════════════════════════════════════════════ */
+function BgLayer({ W, H, theme: th, accent, pattern }: {
+    W: number; H: number; theme: any; accent: string; pattern: BgPattern;
+}) {
+    const svgW = W; const svgH = H;
+    return (
+        <>
+            <div style={{ position: 'absolute', inset: 0, background: th.bgGradient }} />
+            <svg style={{ position: 'absolute', inset: 0 }} width={svgW} height={svgH}
+                viewBox={`0 0 ${svgW} ${svgH}`}>
+                {pattern === 'swoosh' && [0, 1, 2].map(i => {
+                    const cx = W * (1.12 + i * 0.22), cy = H * 1.30, r = H * (0.88 + i * 0.18);
+                    return <circle key={i} cx={cx} cy={cy} r={r} fill="none"
+                        stroke={th.swooshColor} strokeWidth={W * 0.022}
+                        opacity={th.swooshOpacity - i * 0.10} />;
+                })}
+                {pattern === 'waves' && [0, 1, 2, 3].map(i => (
+                    <path key={i}
+                        d={`M 0 ${H * (0.25 + i * 0.18)} Q ${W * 0.5} ${H * (0.18 + i * 0.18)} ${W} ${H * (0.25 + i * 0.18)}`}
+                        fill="none" stroke={th.swooshColor}
+                        strokeWidth={W * 0.018} opacity={0.25 - i * 0.05} />
+                ))}
+                {pattern === 'grid' && <>
+                    {Array.from({ length: Math.ceil(W / 80) + 1 }).map((_, i) => (
+                        <line key={`v${i}`} x1={i * 80} y1={0} x2={i * 80} y2={H}
+                            stroke={th.swooshColor} strokeWidth={1} opacity={0.15} />))}
+                    {Array.from({ length: Math.ceil(H / 80) + 1 }).map((_, i) => (
+                        <line key={`h${i}`} x1={0} y1={i * 80} x2={W} y2={i * 80}
+                            stroke={th.swooshColor} strokeWidth={1} opacity={0.15} />))}
+                </>}
+                {pattern === 'dots' && Array.from({ length: Math.ceil(H / 60) }).map((_, row) =>
+                    Array.from({ length: Math.ceil(W / 60) }).map((_, col) => (
+                        <circle key={`${row}-${col}`} cx={col * 60 + 30} cy={row * 60 + 30} r={3}
+                            fill={th.swooshColor} opacity={0.20} />))
+                )}
+                {pattern === 'diagonal' && Array.from({ length: 20 }).map((_, i) => {
+                    const off = i * 120 - 400;
+                    return <line key={i} x1={off} y1={0} x2={off + H} y2={H}
+                        stroke={th.swooshColor} strokeWidth={W * 0.025} opacity={0.12} />;
+                })}
+            </svg>
+        </>
+    );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SHARED HELPERS
+═══════════════════════════════════════════════════════════ */
+interface LayoutProps {
+    W: number; H: number; config: PosterConfig; th: any; acc: string; feats: string[];
+}
+
+function Logo({ W, H, config, th }: Pick<LayoutProps, 'W' | 'H' | 'config' | 'th'>) {
+    return (
+        <div style={{
+            position: 'absolute', top: H * 0.020, right: W * 0.035,
+            background: th.logoPillBg, borderRadius: H * 0.018,
+            padding: `${H * 0.010}px ${W * 0.022}px`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            minWidth: W * 0.15, minHeight: H * 0.062,
+            boxShadow: '0 2px 14px rgba(0,0,0,0.13)',
+            border: '1px solid rgba(255,255,255,0.25)'
+        }}>
+            {config.logoImage
+                ? <img src={config.logoImage} alt="logo" crossOrigin="anonymous"
+                    style={{ maxHeight: H * 0.052, maxWidth: W * 0.18, objectFit: 'contain' }} />
+                : <span style={{
+                    fontSize: H * 0.020, fontWeight: 800, color: th.modelColor,
+                    letterSpacing: '0.04em'
+                }}>{config.shopName}</span>}
+        </div>
+    );
+}
+
+function Footer({ W, H, config, th, top }: Pick<LayoutProps, 'W' | 'H' | 'config' | 'th'> & { top: number }) {
+    return (
+        <div style={{
+            position: 'absolute', top, left: 0, right: 0, bottom: 0,
+            background: th.footerBg, borderTop: `2px solid ${th.footerBorder}`,
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'center', gap: H * 0.009, padding: `0 ${W * 0.05}px`
+        }}>
+            <div style={{
+                display: 'flex', alignItems: 'center', gap: W * 0.048,
+                fontSize: H * 0.017, fontWeight: 500, color: th.footerText
+            }}>
+                <IconText icon="phone" color={th.iconColor} text={config.phone} />
+                <IconText icon="insta" color={th.iconColor} text={config.instagram} />
+            </div>
+            <div style={{
+                fontSize: H * 0.015, color: th.footerText, textAlign: 'center',
+                opacity: 0.9, display: 'flex', alignItems: 'center', gap: 6
+            }}>
+                <IconText icon="pin" color={th.iconColor} text={config.address} />
+            </div>
+        </div>
+    );
+}
+
+function PriceBadge({ W, H, config, th, acc, style }: Pick<LayoutProps, 'W' | 'H' | 'config' | 'th' | 'acc'> & { style: BadgeStyle }) {
+    const bg = acc;
+    const sbg = th.storageBg;
+    const stxt = th.storageText;
+    const ptxt = th.priceText;
+    const bdr = acc;
+
+    const fs_s = H * 0.040;
+    const fs_p = H * 0.054;
+
+    if (style === 'combined') return (
+        <div style={{
+            display: 'flex', border: `4px solid ${bdr}`,
+            borderRadius: H * 0.038, overflow: 'hidden',
+            boxShadow: `0 6px 24px ${bg}44`
+        }}>
+            <div style={{
+                background: sbg, padding: `${H * 0.015}px ${W * 0.052}px`,
+                display: 'flex', alignItems: 'center',
+                borderRight: `3px solid ${bdr}`
+            }}>
+                <span style={{
+                    fontSize: fs_s, fontWeight: 800, color: stxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    {config.storage}
+                </span>
+            </div>
+            <div style={{
+                background: bg, padding: `${H * 0.015}px ${W * 0.058}px`,
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                justifyContent: 'center'
+            }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    ₹{config.price}
+                </span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.017, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through', whiteSpace: 'nowrap'
+                    }}>
+                        ₹{config.oldPrice}
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+
+    if (style === 'separate') return (
+        <div style={{ display: 'flex', gap: W * 0.022, alignItems: 'center' }}>
+            <div style={{
+                background: sbg, border: `3px solid ${bdr}`,
+                borderRadius: H * 0.038, padding: `${H * 0.014}px ${W * 0.050}px`
+            }}>
+                <span style={{
+                    fontSize: fs_s, fontWeight: 800, color: stxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    {config.storage}
+                </span>
+            </div>
+            <div style={{
+                background: bg, borderRadius: H * 0.038,
+                padding: `${H * 0.014}px ${W * 0.055}px`,
+                boxShadow: `0 6px 24px ${bg}55`,
+                display: 'flex', flexDirection: 'column', alignItems: 'center'
+            }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    ₹{config.price}
+                </span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.017, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through', whiteSpace: 'nowrap'
+                    }}>
+                        ₹{config.oldPrice}
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+
+    if (style === 'wide_banner') return (
+        <div style={{
+            width: W * 0.82, background: bg, borderRadius: H * 0.025,
+            padding: `${H * 0.018}px ${W * 0.05}px`,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            boxShadow: `0 8px 32px ${bg}66`
+        }}>
+            <span style={{
+                fontSize: fs_s, fontWeight: 800, color: ptxt,
+                fontFamily: "'Outfit',sans-serif",
+                background: 'rgba(255,255,255,0.18)', borderRadius: H * 0.018,
+                padding: `${H * 0.008}px ${W * 0.040}px`
+            }}>
+                {config.storage}
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    ₹{config.price}
+                </span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.016, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through'
+                    }}>₹{config.oldPrice}</span>
+                )}
+            </div>
+        </div>
+    );
+
+    // stacked
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: H * 0.012 }}>
+            <div style={{
+                background: sbg, border: `3px solid ${bdr}`, borderRadius: H * 0.022,
+                padding: `${H * 0.010}px ${W * 0.060}px`
+            }}>
+                <span style={{
+                    fontSize: fs_s, fontWeight: 800, color: stxt,
+                    fontFamily: "'Outfit',sans-serif"
+                }}>{config.storage}</span>
+            </div>
+            <div style={{
+                background: bg, borderRadius: H * 0.022, padding: `${H * 0.012}px ${W * 0.065}px`,
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                boxShadow: `0 6px 22px ${bg}55`
+            }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>
+                    ₹{config.price}
+                </span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.017, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through'
+                    }}>₹{config.oldPrice}</span>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 1: CLASSIC
+═══════════════════════════════════════════════════════════ */
+function ClassicLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const row1 = feats.slice(0, 3).map(f => `> ${f}`).join('   ');
+    const row2 = feats.slice(3).map(f => `> ${f}`).join('   ');
+
+    return <>
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Brand */}
+        <div style={{
+            position: 'absolute', top: H * 0.096, width: '100%', textAlign: 'center',
+            fontSize: H * 0.029, fontWeight: 500, color: th.brandColor,
+            letterSpacing: '0.08em'
+        }}>{config.brand}</div>
+
+        {/* Model name */}
+        <div style={{
+            position: 'absolute', top: H * 0.124, width: '100%', textAlign: 'center',
+            fontSize: H * 0.080, fontWeight: 900, color: th.modelColor,
+            letterSpacing: '-0.015em', lineHeight: 1.05,
+            padding: `0 ${W * 0.04}px`, boxSizing: 'border-box'
+        }}>
+            {config.modelName.toUpperCase()}
+        </div>
+
+        {/* Features */}
+        <div style={{
+            position: 'absolute', top: H * 0.223, width: '100%', textAlign: 'center',
+            padding: `0 ${W * 0.05}px`, boxSizing: 'border-box',
+            fontFamily: "'Inter',sans-serif"
+        }}>
+            {row1 && <div style={{
+                fontSize: H * 0.022, fontWeight: 500, color: th.featColor,
+                marginBottom: H * 0.005
+            }}>{row1}</div>}
+            {row2 && <div style={{ fontSize: H * 0.022, fontWeight: 500, color: th.featColor }}>{row2}</div>}
+        </div>
+
+        {/* Phone */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.262, left: 0, right: 0,
+                height: H * 0.520, display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <div style={{
+                    position: 'absolute', bottom: -10, left: '50%', transform: 'translateX(-50%)',
+                    width: W * 0.50, height: H * 0.022,
+                    background: 'radial-gradient(ellipse,rgba(0,0,0,0.30) 0%,transparent 70%)',
+                    filter: 'blur(10px)'
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: W * 0.84, objectFit: 'contain',
+                        filter: 'drop-shadow(0 16px 28px rgba(0,0,0,0.25))', zIndex: 1
+                    }} />
+            </div>
+        )}
+
+        {/* Badge */}
+        <div style={{
+            position: 'absolute', top: H * 0.822, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', alignItems: 'center'
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 2: BOLD CENTER (full-bleed phone, overlay text)
+═══════════════════════════════════════════════════════════ */
+function BoldCenterLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const allFeats = feats.slice(0, 4).map(f => `> ${f}`).join('  ');
+
+    return <>
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Brand + Model overlay block at top */}
+        <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, height: H * 0.230,
+            background: 'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, transparent 100%)',
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'flex-end', paddingBottom: H * 0.012, zIndex: 2
+        }}>
+            <div style={{
+                fontSize: H * 0.028, fontWeight: 500, color: '#FFFFFF',
+                letterSpacing: '0.08em', opacity: 0.88
+            }}>{config.brand}</div>
+            <div style={{
+                fontSize: H * 0.088, fontWeight: 900, color: '#FFFFFF',
+                letterSpacing: '-0.02em', lineHeight: 1.0,
+                textShadow: '0 4px 20px rgba(0,0,0,0.4)',
+                padding: `0 ${W * 0.04}px`, textAlign: 'center'
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+            <div style={{
+                fontSize: H * 0.020, color: 'rgba(255,255,255,0.82)',
+                marginTop: H * 0.006, fontFamily: "'Inter',sans-serif",
+                padding: `0 ${W * 0.06}px`, textAlign: 'center'
+            }}>{allFeats}</div>
+        </div>
+
+        {/* Phone fills center */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.185, left: 0, right: 0,
+                height: H * 0.610, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1
+            }}>
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
+                        filter: 'drop-shadow(0 20px 40px rgba(0,0,0,0.35))'
+                    }} />
+            </div>
+        )}
+
+        {/* Badge at bottom overlay */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', zIndex: 3
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 3: SIDE SPLIT (phone right, text left)
+═══════════════════════════════════════════════════════════ */
+function SideSplitLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const textAreaH = footerTop;
+
+    return <>
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Left text column */}
+        <div style={{
+            position: 'absolute', top: H * 0.105, left: W * 0.04, width: W * 0.46,
+            display: 'flex', flexDirection: 'column', justifyContent: 'center',
+            height: textAreaH - H * 0.12
+        }}>
+            {/* Brand */}
+            <div style={{
+                fontSize: H * 0.026, fontWeight: 500, color: th.brandColor,
+                letterSpacing: '0.08em', marginBottom: H * 0.008
+            }}>{config.brand}</div>
+
+            {/* Model */}
+            <div style={{
+                fontSize: H * 0.068, fontWeight: 900, color: th.modelColor,
+                lineHeight: 1.0, letterSpacing: '-0.015em',
+                marginBottom: H * 0.018
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+
+            {/* Accent line */}
+            <div style={{
+                width: W * 0.12, height: 4, background: acc,
+                borderRadius: 2, marginBottom: H * 0.018
+            }} />
+
+            {/* Features vertical list */}
+            <div style={{
+                display: 'flex', flexDirection: 'column', gap: H * 0.010,
+                marginBottom: H * 0.030, fontFamily: "'Inter',sans-serif"
+            }}>
+                {feats.map((f, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: W * 0.012 }}>
+                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: acc, flexShrink: 0 }} />
+                        <span style={{ fontSize: H * 0.020, color: th.featColor, fontWeight: 500 }}>{f}</span>
+                    </div>
+                ))}
+            </div>
+
+            {/* Badge */}
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        {/* Right phone */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.080, right: 0, width: W * 0.52,
+                height: textAreaH - H * 0.08,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: '100%', objectFit: 'contain',
+                        filter: 'drop-shadow(0 16px 32px rgba(0,0,0,0.28))'
+                    }} />
+            </div>
+        )}
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 4: LUXURY (framed, elegant)
+═══════════════════════════════════════════════════════════ */
+function LuxuryLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+
+    return <>
+        {/* Top logo bar */}
+        <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, height: H * 0.090,
+            background: 'rgba(0,0,0,0.22)',
+            borderBottom: `3px solid ${acc}`,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: `0 ${W * 0.04}px`
+        }}>
+            <div style={{
+                fontSize: H * 0.022, fontWeight: 700, color: th.brandColor,
+                letterSpacing: '0.12em'
+            }}>{config.brand.toUpperCase()}</div>
+            {config.logoImage
+                ? <img src={config.logoImage} alt="logo" crossOrigin="anonymous"
+                    style={{ maxHeight: H * 0.052, maxWidth: W * 0.18, objectFit: 'contain' }} />
+                : <span style={{ fontSize: H * 0.020, fontWeight: 800, color: th.modelColor }}>
+                    {config.shopName}
+                </span>}
+        </div>
+
+        {/* Decorative corner lines */}
+        <svg style={{ position: 'absolute', top: 0, left: 0 }} width={W} height={H}>
+            <line x1={W * 0.04} y1={H * 0.10} x2={W * 0.04} y2={H * 0.18} stroke={acc} strokeWidth={3} opacity={0.5} />
+            <line x1={W * 0.04} y1={H * 0.10} x2={W * 0.14} y2={H * 0.10} stroke={acc} strokeWidth={3} opacity={0.5} />
+            <line x1={W * 0.96} y1={H * 0.10} x2={W * 0.96} y2={H * 0.18} stroke={acc} strokeWidth={3} opacity={0.5} />
+            <line x1={W * 0.86} y1={H * 0.10} x2={W * 0.96} y2={H * 0.10} stroke={acc} strokeWidth={3} opacity={0.5} />
+        </svg>
+
+        {/* Model name */}
+        <div style={{
+            position: 'absolute', top: H * 0.098, width: '100%', textAlign: 'center',
+            fontSize: H * 0.078, fontWeight: 900, color: th.modelColor,
+            letterSpacing: '-0.01em', lineHeight: 1.05,
+            padding: `0 ${W * 0.05}px`, boxSizing: 'border-box'
+        }}>
+            {config.modelName.toUpperCase()}
+        </div>
+
+        {/* Feature chips */}
+        <div style={{
+            position: 'absolute', top: H * 0.208, width: '100%',
+            display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+            gap: W * 0.015, padding: `0 ${W * 0.06}px`, boxSizing: 'border-box'
+        }}>
+            {feats.map((f, i) => (
+                <div key={i} style={{
+                    background: `${acc}22`, border: `1.5px solid ${acc}66`,
+                    borderRadius: H * 0.020, padding: `${H * 0.007}px ${W * 0.025}px`
+                }}>
+                    <span style={{
+                        fontSize: H * 0.018, fontWeight: 600, color: th.featColor,
+                        fontFamily: "'Inter',sans-serif"
+                    }}>› {f}</span>
+                </div>
+            ))}
+        </div>
+
+        {/* Phone */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.252, left: 0, right: 0,
+                height: H * 0.488, display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: W * 0.80, objectFit: 'contain',
+                        filter: 'drop-shadow(0 16px 32px rgba(0,0,0,0.28))'
+                    }} />
+            </div>
+        )}
+
+        {/* Decorative mid line */}
+        <div style={{
+            position: 'absolute', top: H * 0.788, left: W * 0.06, right: W * 0.06,
+            height: 1, background: `${acc}55`
+        }} />
+
+        {/* Badge */}
+        <div style={{
+            position: 'absolute', top: H * 0.808, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center'
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SVG ICON TEXT
+═══════════════════════════════════════════════════════════ */
+function IconText({ icon, color, text }: { icon: 'phone' | 'insta' | 'pin'; color: string; text: string }) {
+    const sz = 16;
+    return (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <svg width={sz} height={sz} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0 }}>
+                {icon === 'phone' && <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z" />}
+                {icon === 'insta' && <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />}
+                {icon === 'pin' && <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />}
+            </svg>
+            <span>{text}</span>
+        </span>
+    );
+}
