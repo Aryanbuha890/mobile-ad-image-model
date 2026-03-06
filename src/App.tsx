@@ -35,6 +35,14 @@ const DEFAULT: PosterConfig = {
   dimension: '1080x1350',
   bgPhoto: null,
   bgPhotoOpacity: 0.40,
+  showBgPattern: true,
+  modelTextColor: null,
+  brandTextColor: null,
+  featTextColor: null,
+  priceBgColor: null,
+  storageBgColor: null,
+  footerBgColor: null,
+  footerTextColor: null,
   fontStyle: 'outfit',
   watermark: '',
   showRibbon: false,
@@ -147,10 +155,14 @@ export default function App() {
                       onChange={e => up({ bgPhotoOpacity: parseFloat(e.target.value) })} />
                   </IR>
                 </div>
-                <button className="reset-btn" style={{ marginTop: 4 }}
-                  onClick={() => up({ bgPhoto: null })}>
-                  Remove Background Photo
-                </button>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)', marginTop: 6 }}>
+                  <input type="checkbox" checked={cfg.showBgPattern}
+                    onChange={e => up({ showBgPattern: e.target.checked })}
+                    style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
+                  Show pattern design on top of photo
+                </label>
+                <button className="reset-btn" style={{ marginTop: 6 }}
+                  onClick={() => up({ bgPhoto: null })}>✕ Remove Background Photo</button>
               </>
             )}
             {!cfg.bgPhoto && (
@@ -228,6 +240,38 @@ export default function App() {
                 onChange={e => up({ watermark: e.target.value })} />
             </IR>
             <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>Subtle diagonal text on the poster</p>
+          </Sec>
+
+          {/* Custom Element Colors */}
+          <Sec icon="🖌️" title="Custom Colors">
+            <p style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8 }}>Override individual element colors. Leave empty to use theme default.</p>
+            <div className="two-col">
+              <ColorOverride label="Model Name Text" value={cfg.modelTextColor}
+                onChange={v => up({ modelTextColor: v })} />
+              <ColorOverride label="Brand Text" value={cfg.brandTextColor}
+                onChange={v => up({ brandTextColor: v })} />
+            </div>
+            <div className="two-col">
+              <ColorOverride label="Feature Text" value={cfg.featTextColor}
+                onChange={v => up({ featTextColor: v })} />
+              <ColorOverride label="Price Badge" value={cfg.priceBgColor}
+                onChange={v => up({ priceBgColor: v })} />
+            </div>
+            <div className="two-col">
+              <ColorOverride label="Storage Badge" value={cfg.storageBgColor}
+                onChange={v => up({ storageBgColor: v })} />
+              <ColorOverride label="Footer Background" value={cfg.footerBgColor}
+                onChange={v => up({ footerBgColor: v })} />
+            </div>
+            <ColorOverride label="Footer Text" value={cfg.footerTextColor}
+              onChange={v => up({ footerTextColor: v })} />
+            {(cfg.modelTextColor || cfg.brandTextColor || cfg.featTextColor ||
+              cfg.priceBgColor || cfg.storageBgColor || cfg.footerBgColor || cfg.footerTextColor) && (
+                <button className="reset-btn" onClick={() => up({
+                  modelTextColor: null, brandTextColor: null, featTextColor: null,
+                  priceBgColor: null, storageBgColor: null, footerBgColor: null, footerTextColor: null
+                })}>↺ Reset all colors to theme</button>
+              )}
           </Sec>
 
           {/* Accent color */}
@@ -385,6 +429,26 @@ function PillGroup({ label, children }: { label: string; children: React.ReactNo
     <div className="pill-group">
       <div className="pill-label">{label}</div>
       <div className="pill-row">{children}</div>
+    </div>
+  );
+}
+function ColorOverride({ label, value, onChange }: {
+  label: string; value: string | null; onChange: (v: string | null) => void;
+}) {
+  return (
+    <div className="input-row">
+      <label className="inp-label">{label}</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <input type="color" className="color-picker"
+          value={value ?? '#ffffff'}
+          onChange={e => onChange(e.target.value)} />
+        <span style={{ fontSize: 11, color: 'var(--text2)', flex: 1 }}>
+          {value ?? <em>theme default</em>}
+        </span>
+        {value && (
+          <button className="reset-btn" onClick={() => onChange(null)}>✕</button>
+        )}
+      </div>
     </div>
   );
 }

@@ -9,7 +9,7 @@ export type ThemeKey =
   | 'sunset_orange'
   | 'midnight_gold';
 
-export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split';
+export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband';
 export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked';
 export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
 export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair';
@@ -39,12 +39,24 @@ export interface PosterConfig {
   accentColor: string | null; // null = use theme default
   dimension: DimensionKey;
 
-  // New features
-  bgPhoto: string | null;         // custom background photo
-  bgPhotoOpacity: number;         // 0.05 – 1.0, overlay on top of bg photo
+  // Background photo
+  bgPhoto: string | null;
+  bgPhotoOpacity: number;
+  showBgPattern: boolean;  // show SVG pattern on top of bg photo
+
+  // Per-element color overrides (null = use theme default)
+  modelTextColor: string | null;
+  brandTextColor: string | null;
+  featTextColor: string | null;
+  priceBgColor: string | null;
+  storageBgColor: string | null;
+  footerBgColor: string | null;
+  footerTextColor: string | null;
+
+  // Extra
   fontStyle: FontStyle;
-  watermark: string;              // optional watermark text
-  showRibbon: boolean;            // sale/offer ribbon
+  watermark: string;
+  showRibbon: boolean;
   ribbonText: string;
 }
 
@@ -63,6 +75,8 @@ export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
   luxury: { name: 'Luxury', desc: 'Elegant framed card design' },
   neon_glow: { name: 'Neon Glow', desc: 'Vibrant neon outlines & glow effects' },
   minimal_split: { name: 'Minimal Split', desc: 'Half-color split with centered phone' },
+  neon_card: { name: 'Neon Card', desc: 'Dark card with glowing bordered frame' },
+  triband: { name: 'Tri-Band', desc: 'Three color bands with bold typography' },
 };
 
 export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
