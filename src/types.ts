@@ -7,10 +7,15 @@ export type ThemeKey =
   | 'emerald_fresh'
   | 'ocean_blue'
   | 'sunset_orange'
-  | 'midnight_gold';
+  | 'midnight_gold'
+  | 'rose_pink'
+  | 'cyber_teal'
+  | 'charcoal_silver'
+  | 'cherry_blossom'
+  | 'royal_navy';
 
-export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband';
-export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked';
+export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband' | 'diagonal_cut' | 'spotlight' | 'glass_card' | 'mega_hero';
+export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked' | 'tag_ribbon' | 'circle_price' | 'gradient_bar';
 export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
 export type BgMode = 'design' | 'photo' | 'both';
 export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair';
@@ -79,6 +84,10 @@ export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
   minimal_split: { name: 'Minimal Split', desc: 'Half-color split with centered phone' },
   neon_card: { name: 'Neon Card', desc: 'Dark card with glowing bordered frame' },
   triband: { name: 'Tri-Band', desc: 'Three color bands with bold typography' },
+  diagonal_cut: { name: 'Diagonal Cut', desc: 'Angled split with dynamic feel' },
+  spotlight: { name: 'Spotlight', desc: 'Large phone hero with text bar' },
+  glass_card: { name: 'Glass Card', desc: 'Frosted glass card over gradient' },
+  mega_hero: { name: 'Mega Hero', desc: 'Huge phone, minimal overlay text' },
 };
 
 export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
@@ -86,6 +95,9 @@ export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
   separate: { name: 'Two Buttons' },
   wide_banner: { name: 'Wide Banner' },
   stacked: { name: 'Stacked' },
+  tag_ribbon: { name: 'Tag Ribbon' },
+  circle_price: { name: 'Circle Price' },
+  gradient_bar: { name: 'Gradient Bar' },
 };
 
 export const BG_MODES: Record<BgMode, { name: string; desc: string }> = {

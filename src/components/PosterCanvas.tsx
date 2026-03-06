@@ -52,6 +52,10 @@ const PosterCanvas = forwardRef<HTMLDivElement, Props>(({ config }, ref) => {
             {config.template === 'minimal_split' && <MinimalSplitLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
             {config.template === 'neon_card' && <NeonCardLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
             {config.template === 'triband' && <TribandLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
+            {config.template === 'diagonal_cut' && <DiagonalCutLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
+            {config.template === 'spotlight' && <SpotlightLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
+            {config.template === 'glass_card' && <GlassCardLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
+            {config.template === 'mega_hero' && <MegaHeroLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
 
             {/* Watermark */}
             {config.watermark && (
@@ -422,6 +426,98 @@ function PriceBadge({ W, H, config, th, acc, style, col }: Pick<LayoutProps, 'W'
             </div>
         </div>
     );
+
+    if (style === 'tag_ribbon') return (
+        <div style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%' }}>
+            <div style={{
+                background: sbg, padding: `${H * 0.018}px ${W * 0.035}px`,
+                borderRadius: `${H * 0.030}px 0 0 ${H * 0.030}px`,
+                border: `3px solid ${bdr}`, borderRight: 'none',
+            }}>
+                <span style={{
+                    fontSize: fs_s, fontWeight: 800, color: stxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>{config.storage}</span>
+            </div>
+            <div style={{
+                background: bg, padding: `${H * 0.018}px ${W * 0.045}px ${H * 0.018}px ${W * 0.035}px`,
+                clipPath: 'polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%)',
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+            }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>₹{config.price}</span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.016, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through', whiteSpace: 'nowrap'
+                    }}>₹{config.oldPrice}</span>
+                )}
+            </div>
+        </div>
+    );
+
+    if (style === 'circle_price') return (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: W * 0.025, maxWidth: '100%' }}>
+            <div style={{
+                background: sbg, border: `3px solid ${bdr}`,
+                borderRadius: H * 0.038, padding: `${H * 0.014}px ${W * 0.035}px`
+            }}>
+                <span style={{
+                    fontSize: fs_s, fontWeight: 800, color: stxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>{config.storage}</span>
+            </div>
+            <div style={{
+                width: H * 0.130, height: H * 0.130,
+                borderRadius: '50%', background: bg,
+                border: `4px solid ${bdr}`,
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                boxShadow: `0 6px 28px ${bg}55`
+            }}>
+                <span style={{
+                    fontSize: H * 0.032, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap', lineHeight: 1.1
+                }}>₹{config.price}</span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.014, color: ptxt, opacity: 0.60,
+                        textDecoration: 'line-through', whiteSpace: 'nowrap'
+                    }}>₹{config.oldPrice}</span>
+                )}
+            </div>
+        </div>
+    );
+
+    // gradient_bar
+    return (
+        <div style={{
+            width: W * 0.80, borderRadius: H * 0.030,
+            background: `linear-gradient(90deg, ${sbg} 0%, ${bg} 55%, ${bg} 100%)`,
+            border: `3px solid ${bdr}`,
+            padding: `${H * 0.016}px ${W * 0.04}px`,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            boxShadow: `0 8px 28px ${bg}44`
+        }}>
+            <span style={{
+                fontSize: fs_s, fontWeight: 800, color: stxt,
+                fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+            }}>{config.storage}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                <span style={{
+                    fontSize: fs_p, fontWeight: 900, color: ptxt,
+                    fontFamily: "'Outfit',sans-serif", whiteSpace: 'nowrap'
+                }}>₹{config.price}</span>
+                {config.oldPrice && (
+                    <span style={{
+                        fontSize: H * 0.016, color: ptxt, opacity: 0.65,
+                        textDecoration: 'line-through'
+                    }}>₹{config.oldPrice}</span>
+                )}
+            </div>
+        </div>
+    );
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -469,7 +565,7 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {config.phoneImage && (
             <div style={{
                 position: 'absolute', top: H * 0.262, left: 0, right: 0,
-                bottom: footerH + H * 0.165,
+                bottom: footerH + H * 0.130,
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 <div style={{
@@ -480,7 +576,7 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.84, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.90, objectFit: 'contain',
                         zIndex: 1
                     }} />
             </div>
@@ -488,7 +584,7 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
 
         {/* Badge — bottom-anchored so it never overlaps the footer */}
         <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
+            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
             display: 'flex', justifyContent: 'center', alignItems: 'center'
         }}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
@@ -539,7 +635,7 @@ function BoldCenterLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {config.phoneImage && (
             <div style={{
                 position: 'absolute', top: H * 0.185, left: 0, right: 0,
-                height: H * 0.610, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1
+                height: H * 0.650, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1
             }}>
                 <div style={{
                     position: 'absolute', bottom: '5%', left: '50%', transform: 'translateX(-50%)',
@@ -549,14 +645,14 @@ function BoldCenterLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.92, objectFit: 'contain',
                     }} />
             </div>
         )}
 
         {/* Badge at bottom overlay */}
         <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
+            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
             display: 'flex', justifyContent: 'center', zIndex: 3
         }}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
@@ -717,7 +813,7 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {config.phoneImage && (
             <div style={{
                 position: 'absolute', top: H * 0.252, left: 0, right: 0,
-                height: H * 0.488, display: 'flex', alignItems: 'center', justifyContent: 'center'
+                height: H * 0.520, display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 <div style={{
                     position: 'absolute', bottom: '3%', left: '50%', transform: 'translateX(-50%)',
@@ -727,14 +823,14 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.80, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
                     }} />
             </div>
         )}
 
         {/* Decorative mid line — sits just above the badge */}
         <div style={{
-            position: 'absolute', bottom: footerH + H * 0.158, left: W * 0.06, right: W * 0.06,
+            position: 'absolute', bottom: footerH + H * 0.148, left: W * 0.06, right: W * 0.06,
             height: 1, background: `${acc}55`
         }} />
 
@@ -814,8 +910,8 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Phone — constrained above the badge area */}
         {config.phoneImage && (
             <div style={{
-                position: 'absolute', top: H * 0.320, left: 0, right: 0,
-                bottom: footerH + H * 0.165,
+                position: 'absolute', top: H * 0.310, left: 0, right: 0,
+                bottom: footerH + H * 0.130,
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 {/* Neon glow behind phone */}
@@ -826,7 +922,7 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.82, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
                         zIndex: 1
                     }} />
             </div>
@@ -913,8 +1009,8 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
         {/* Phone centered over split — constrained above badge area */}
         {config.phoneImage && (
             <div style={{
-                position: 'absolute', top: H * 0.22, left: 0, right: 0,
-                bottom: footerH + H * 0.200,
+                position: 'absolute', top: H * 0.20, left: 0, right: 0,
+                bottom: footerH + H * 0.170,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 zIndex: 2
             }}>
@@ -926,7 +1022,7 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.78, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain',
                     }} />
             </div>
         )}
@@ -1048,8 +1144,8 @@ function NeonCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Phone */}
         {config.phoneImage && (
             <div style={{
-                position: 'absolute', top: H * 0.290, left: W * 0.06, right: W * 0.06,
-                bottom: footerH + H * 0.160,
+                position: 'absolute', top: H * 0.275, left: W * 0.04, right: W * 0.04,
+                bottom: footerH + H * 0.130,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2
             }}>
                 <div style={{
@@ -1129,8 +1225,8 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Phone in the large center band */}
         {config.phoneImage && (
             <div style={{
-                position: 'absolute', top: band1H + H * 0.100, left: 0, right: 0,
-                bottom: footerH + H * 0.170,
+                position: 'absolute', top: band1H + H * 0.090, left: 0, right: 0,
+                bottom: footerH + H * 0.140,
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 <div style={{
@@ -1141,7 +1237,7 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
-                        maxHeight: '100%', maxWidth: W * 0.78, objectFit: 'contain',
+                        maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain',
                     }} />
             </div>
         )}
@@ -1175,6 +1271,340 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         <div style={{
             position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
             display: 'flex', justifyContent: 'center', alignItems: 'center'
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} col={col} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 9: DIAGONAL CUT (angled split)
+═══════════════════════════════════════════════════════════ */
+function DiagonalCutLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+
+    return <>
+        {/* Diagonal accent slice */}
+        <svg style={{ position: 'absolute', top: 0, left: 0 }} width={W} height={H}>
+            <polygon
+                points={`0,0 ${W},0 ${W},${H * 0.42} 0,${H * 0.58}`}
+                fill={acc} opacity={0.92}
+            />
+        </svg>
+
+        {/* Brand + model in top area */}
+        <div style={{
+            position: 'absolute', top: H * 0.040, left: W * 0.05,
+            zIndex: 2
+        }}>
+            <div style={{
+                fontSize: H * 0.022, fontWeight: 600, color: th.priceText,
+                letterSpacing: '0.12em', opacity: 0.85
+            }}>{config.brand.toUpperCase()}</div>
+            <div style={{
+                fontSize: H * 0.075, fontWeight: 900, color: th.priceText,
+                lineHeight: 1.0, letterSpacing: '-0.015em',
+                textShadow: '0 4px 20px rgba(0,0,0,0.3)'
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+        </div>
+
+        {/* Logo */}
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Features on the diagonal boundary */}
+        <div style={{
+            position: 'absolute', top: H * 0.21, left: W * 0.05, zIndex: 2,
+            display: 'flex', flexWrap: 'wrap', gap: `${H * 0.006}px ${W * 0.015}px`,
+            maxWidth: W * 0.50
+        }}>
+            {feats.map((f, i) => (
+                <span key={i} style={{
+                    fontSize: H * 0.018, color: th.priceText, fontWeight: 600,
+                    padding: `${H * 0.004}px ${W * 0.018}px`,
+                    background: 'rgba(255,255,255,0.18)', borderRadius: H * 0.014,
+                }}>{f}</span>
+            ))}
+        </div>
+
+        {/* Phone — large, positioned in bottom-right */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.18, right: W * -0.02, width: W * 0.65,
+                bottom: footerH + H * 0.130, zIndex: 3,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <div style={{
+                    position: 'absolute', bottom: '2%', left: '50%', transform: 'translateX(-50%)',
+                    width: '55%', height: H * 0.05,
+                    background: 'radial-gradient(ellipse,rgba(0,0,0,0.30) 0%,transparent 70%)',
+                    borderRadius: '50%',
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+            </div>
+        )}
+
+        {/* Badge */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.014, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', zIndex: 4
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} col={col} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 10: SPOTLIGHT (large hero phone with bottom bar)
+═══════════════════════════════════════════════════════════ */
+function SpotlightLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+
+    return <>
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Brand small top */}
+        <div style={{
+            position: 'absolute', top: H * 0.025, left: W * 0.04,
+            fontSize: H * 0.020, fontWeight: 600, color: col.brand,
+            letterSpacing: '0.12em'
+        }}>{config.brand.toUpperCase()}</div>
+
+        {/* HUGE phone fills most of poster */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.06, left: 0, right: 0,
+                bottom: footerH + H * 0.230,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <div style={{
+                    position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)',
+                    width: '60%', height: H * 0.06,
+                    background: `radial-gradient(ellipse,${acc}30 0%,transparent 70%)`,
+                    borderRadius: '50%',
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{ maxHeight: '100%', maxWidth: W * 0.92, objectFit: 'contain' }} />
+            </div>
+        )}
+
+        {/* Info bar — model + features + badge overlaid at bottom */}
+        <div style={{
+            position: 'absolute', bottom: footerH, left: 0, right: 0,
+            height: H * 0.225,
+            background: `linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.70) 30%, rgba(0,0,0,0.85) 100%)`,
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'flex-end', paddingBottom: H * 0.012,
+            zIndex: 2
+        }}>
+            <div style={{
+                fontSize: H * 0.060, fontWeight: 900, color: '#FFFFFF',
+                lineHeight: 1.0, textAlign: 'center',
+                textShadow: '0 2px 15px rgba(0,0,0,0.5)',
+                marginBottom: H * 0.006
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+            <div style={{
+                display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+                gap: `${H * 0.004}px ${W * 0.015}px`, marginBottom: H * 0.012,
+                padding: `0 ${W * 0.06}px`
+            }}>
+                {feats.slice(0, 4).map((f, i) => (
+                    <span key={i} style={{
+                        fontSize: H * 0.017, color: 'rgba(255,255,255,0.80)', fontWeight: 500,
+                    }}>• {f}</span>
+                ))}
+            </div>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} col={col} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 11: GLASS CARD (frosted card over gradient)
+═══════════════════════════════════════════════════════════ */
+function GlassCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const cardMargin = W * 0.05;
+
+    return <>
+        {/* Glass card */}
+        <div style={{
+            position: 'absolute', top: H * 0.025, left: cardMargin,
+            right: cardMargin, bottom: footerH + H * 0.010,
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.18)',
+            borderRadius: H * 0.028,
+            boxShadow: '0 8px 40px rgba(0,0,0,0.25)',
+            overflow: 'hidden'
+        }}>
+            {/* Inner top accent bar */}
+            <div style={{
+                height: H * 0.005, background: acc
+            }} />
+
+            {/* Brand + logo row */}
+            <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: `${H * 0.015}px ${W * 0.04}px`
+            }}>
+                <span style={{
+                    fontSize: H * 0.020, fontWeight: 700, color: col.brand,
+                    letterSpacing: '0.10em', textTransform: 'uppercase' as const
+                }}>{config.brand}</span>
+                {config.logoImage
+                    ? <img src={config.logoImage} alt="logo" crossOrigin="anonymous"
+                        style={{ maxHeight: H * 0.050, maxWidth: W * 0.16, objectFit: 'contain' }} />
+                    : <span style={{
+                        fontSize: H * 0.017, fontWeight: 800, color: acc,
+                        letterSpacing: '0.05em'
+                    }}>{config.shopName}</span>}
+            </div>
+
+            {/* Model name */}
+            <div style={{
+                textAlign: 'center', padding: `0 ${W * 0.04}px`,
+                fontSize: H * 0.072, fontWeight: 900, color: col.model,
+                lineHeight: 1.0, letterSpacing: '-0.015em'
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+
+            {/* Features row */}
+            <div style={{
+                display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+                gap: `${H * 0.005}px ${W * 0.015}px`, padding: `${H * 0.010}px ${W * 0.05}px`
+            }}>
+                {feats.map((f, i) => (
+                    <span key={i} style={{
+                        fontSize: H * 0.017, color: col.feat, fontWeight: 500,
+                        padding: `${H * 0.004}px ${W * 0.018}px`,
+                        background: `${acc}15`, border: `1px solid ${acc}33`,
+                        borderRadius: H * 0.014,
+                    }}>{f}</span>
+                ))}
+            </div>
+        </div>
+
+        {/* Phone — large, centered, overlays card */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.28, left: 0, right: 0,
+                bottom: footerH + H * 0.145,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                zIndex: 2
+            }}>
+                <div style={{
+                    position: 'absolute', bottom: '2%', left: '50%', transform: 'translateX(-50%)',
+                    width: '55%', height: H * 0.05,
+                    background: `radial-gradient(ellipse,${acc}25 0%,transparent 70%)`,
+                    borderRadius: '50%',
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{ maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain' }} />
+            </div>
+        )}
+
+        {/* Badge */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.014, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', zIndex: 3
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} col={col} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 12: MEGA HERO (phone dominates, minimal text)
+═══════════════════════════════════════════════════════════ */
+function MegaHeroLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+
+    return <>
+        {/* Subtle accent circle behind phone */}
+        <div style={{
+            position: 'absolute', top: H * 0.08, left: '50%', transform: 'translateX(-50%)',
+            width: W * 0.80, height: W * 0.80, borderRadius: '50%',
+            background: `radial-gradient(circle, ${acc}20 0%, ${acc}08 50%, transparent 70%)`,
+        }} />
+
+        {/* Brand + Model top overlay */}
+        <div style={{
+            position: 'absolute', top: H * 0.020, left: 0, right: 0,
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            zIndex: 2
+        }}>
+            <div style={{
+                fontSize: H * 0.018, fontWeight: 600, color: col.brand,
+                letterSpacing: '0.15em', opacity: 0.8
+            }}>{config.brand.toUpperCase()}</div>
+            <div style={{
+                fontSize: H * 0.058, fontWeight: 900, color: col.model,
+                lineHeight: 1.0, letterSpacing: '-0.02em', textAlign: 'center',
+                padding: `0 ${W * 0.04}px`
+            }}>
+                {config.modelName.toUpperCase()}
+            </div>
+        </div>
+
+        {/* Logo */}
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* MEGA phone — dominates the canvas */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.11, left: 0, right: 0,
+                bottom: footerH + H * 0.130,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <div style={{
+                    position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)',
+                    width: '65%', height: H * 0.07,
+                    background: `radial-gradient(ellipse,${acc}30 0%,transparent 70%)`,
+                    borderRadius: '50%',
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{ maxHeight: '100%', maxWidth: W * 0.95, objectFit: 'contain' }} />
+            </div>
+        )}
+
+        {/* Feature pills at bottom */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.120, left: 0, right: 0,
+            display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+            gap: `${H * 0.005}px ${W * 0.012}px`, padding: `0 ${W * 0.05}px`,
+            zIndex: 2
+        }}>
+            {feats.slice(0, 4).map((f, i) => (
+                <span key={i} style={{
+                    fontSize: H * 0.016, color: col.feat, fontWeight: 600,
+                    padding: `${H * 0.004}px ${W * 0.018}px`,
+                    background: `${acc}18`, border: `1px solid ${acc}44`,
+                    borderRadius: H * 0.016,
+                }}>{f}</span>
+            ))}
+        </div>
+
+        {/* Badge */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', zIndex: 3
         }}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
