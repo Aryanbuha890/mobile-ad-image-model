@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import PosterCanvas from './components/PosterCanvas';
 import { THEMES } from './themes';
-import { DIMENSIONS, TEMPLATES, BADGE_STYLES, BG_PATTERNS, FONT_STYLES } from './types';
-import type { PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BgPattern, FontStyle } from './types';
+import { DIMENSIONS, TEMPLATES, BADGE_STYLES, BG_PATTERNS, BG_MODES, FONT_STYLES } from './types';
+import type { PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BgPattern, BgMode, FontStyle } from './types';
 
 const DEFAULT: PosterConfig = {
   shopName: 'KRISHNA MOBILE',
@@ -36,6 +36,7 @@ const DEFAULT: PosterConfig = {
   bgPhoto: null,
   bgPhotoOpacity: 0.40,
   showBgPattern: true,
+  bgMode: 'design',
   modelTextColor: null,
   brandTextColor: null,
   featTextColor: null,
@@ -69,7 +70,19 @@ export default function App() {
 
   const imgUpload = (e: React.ChangeEvent<HTMLInputElement>, field: 'phoneImage' | 'logoImage' | 'bgPhoto') => {
     const f = e.target.files?.[0];
-    if (f) up({ [field]: URL.createObjectURL(f) });
+    if (f) {
+      // Convert to base64 data URL (not blob URL) so html-to-image can embed it
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        if (field === 'bgPhoto') {
+          up({ [field]: dataUrl, bgMode: 'both' });
+        } else {
+          up({ [field]: dataUrl });
+        }
+      };
+      reader.readAsDataURL(f);
+    }
     e.target.value = '';
   };
 
@@ -79,16 +92,17 @@ export default function App() {
     try {
       await document.fonts.ready;
       await new Promise(r => setTimeout(r, 600));
+      const { w: pw, h: ph } = DIMENSIONS[cfg.dimension];
       const can = await html2canvas(exportRef.current, {
         scale: 2,
         useCORS: true,
         allowTaint: true,
         backgroundColor: null,
         logging: false,
-        width: DIMENSIONS[cfg.dimension].w,
-        height: DIMENSIONS[cfg.dimension].h,
-        windowWidth: DIMENSIONS[cfg.dimension].w,
-        windowHeight: DIMENSIONS[cfg.dimension].h,
+        width: pw,
+        height: ph,
+        windowWidth: pw,
+        windowHeight: ph,
       });
       const link = document.createElement('a');
       link.download = `poster-${cfg.modelName.replace(/\s+/g, '-').toLowerCase()}.png`;
@@ -108,6 +122,7 @@ export default function App() {
   const templateKeys = Object.keys(TEMPLATES) as TemplateKey[];
   const badgeKeys = Object.keys(BADGE_STYLES) as BadgeStyle[];
   const bgKeys = Object.keys(BG_PATTERNS) as BgPattern[];
+  const bgModeKeys = Object.keys(BG_MODES) as BgMode[];
   const dimKeys = Object.keys(DIMENSIONS) as DimensionKey[];
   const fontKeys = Object.keys(FONT_STYLES) as FontStyle[];
 
@@ -141,8 +156,21 @@ export default function App() {
             </div>
           </Sec>
 
-          {/* Background Photo */}
-          <Sec icon={<Image size={15} />} title="Background Photo">
+          {/* Background Mode */}
+          <Sec icon={<Image size={15} />} title="Background Mode">
+            <div className="pill-row" style={{ marginBottom: 8 }}>
+              {bgModeKeys.map(k => (
+                <button key={k}
+                  className={`pill-btn ${cfg.bgMode === k ? 'active' : ''} ${k === 'photo' && !cfg.bgPhoto ? 'disabled-pill' : ''} ${k === 'both' && !cfg.bgPhoto ? 'disabled-pill' : ''}`}
+                  onClick={() => {
+                    if ((k === 'photo' || k === 'both') && !cfg.bgPhoto) return;
+                    up({ bgMode: k });
+                  }}
+                  title={BG_MODES[k].desc}>
+                  {BG_MODES[k].name}
+                </button>
+              ))}
+            </div>
             <UpBox label="Background Image" sub="Any photo from any angle or side"
               has={!!cfg.bgPhoto} accept="image/*"
               onChange={e => imgUpload(e, 'bgPhoto')} />
@@ -155,19 +183,21 @@ export default function App() {
                       onChange={e => up({ bgPhotoOpacity: parseFloat(e.target.value) })} />
                   </IR>
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)', marginTop: 6 }}>
-                  <input type="checkbox" checked={cfg.showBgPattern}
-                    onChange={e => up({ showBgPattern: e.target.checked })}
-                    style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
-                  Show pattern design on top of photo
-                </label>
+                {cfg.bgMode === 'both' && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)', marginTop: 6 }}>
+                    <input type="checkbox" checked={cfg.showBgPattern}
+                      onChange={e => up({ showBgPattern: e.target.checked })}
+                      style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
+                    Show pattern design on top of photo
+                  </label>
+                )}
                 <button className="reset-btn" style={{ marginTop: 6 }}
-                  onClick={() => up({ bgPhoto: null })}>✕ Remove Background Photo</button>
+                  onClick={() => up({ bgPhoto: null, bgMode: 'design' })}>✕ Remove Background Photo</button>
               </>
             )}
             {!cfg.bgPhoto && (
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>
-                Upload any photo (product shot, city, abstract, etc.) as the poster background. Works with all templates.
+                Upload a photo to unlock "Photo Only" and "Both" modes. Currently showing inbuilt designs.
               </p>
             )}
           </Sec>
@@ -387,7 +417,7 @@ export default function App() {
       {/* Hidden full-size export div */}
       <div style={{
         position: 'fixed', top: -99999, left: -99999, pointerEvents: 'none',
-        width: w, height: h, overflow: 'hidden'
+        width: w, height: h, overflow: 'hidden',
       }}>
         <PosterCanvas ref={exportRef} config={cfg} />
       </div>

@@ -12,6 +12,7 @@ export type ThemeKey =
 export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband';
 export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked';
 export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
+export type BgMode = 'design' | 'photo' | 'both';
 export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair';
 
 export interface PosterConfig {
@@ -43,6 +44,7 @@ export interface PosterConfig {
   bgPhoto: string | null;
   bgPhotoOpacity: number;
   showBgPattern: boolean;  // show SVG pattern on top of bg photo
+  bgMode: BgMode;  // 'design' = inbuilt only, 'photo' = bg image only, 'both' = both together
 
   // Per-element color overrides (null = use theme default)
   modelTextColor: string | null;
@@ -84,6 +86,12 @@ export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
   separate: { name: 'Two Buttons' },
   wide_banner: { name: 'Wide Banner' },
   stacked: { name: 'Stacked' },
+};
+
+export const BG_MODES: Record<BgMode, { name: string; desc: string }> = {
+  design: { name: '🎨 Designs Only', desc: 'Theme gradient + SVG patterns' },
+  photo: { name: '🖼️ Photo Only', desc: 'Background image with dimming' },
+  both: { name: '✨ Both', desc: 'Photo + pattern overlay' },
 };
 
 export const BG_PATTERNS: Record<BgPattern, { name: string }> = {

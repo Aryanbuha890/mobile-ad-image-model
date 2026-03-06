@@ -418,6 +418,12 @@ body {
   font-weight: 600;
 }
 
+.pill-btn.disabled-pill {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* ── Preview */
 .preview-wrapper {
   background: var(--surface);
