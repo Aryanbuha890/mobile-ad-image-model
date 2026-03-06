@@ -7,12 +7,12 @@ import html2canvas from 'html2canvas';
 import { motion } from 'motion/react';
 import {
   Upload, Download, Loader2, CheckCircle2,
-  Smartphone, IndianRupee, Store, ChevronDown, Sparkles,
+  IndianRupee, ChevronDown, Sparkles, Tag, Type, Image,
 } from 'lucide-react';
 import PosterCanvas from './components/PosterCanvas';
 import { THEMES } from './themes';
-import { DIMENSIONS, TEMPLATES, BADGE_STYLES, BG_PATTERNS } from './types';
-import type { PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BgPattern } from './types';
+import { DIMENSIONS, TEMPLATES, BADGE_STYLES, BG_PATTERNS, FONT_STYLES } from './types';
+import type { PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BgPattern, FontStyle } from './types';
 
 const DEFAULT: PosterConfig = {
   shopName: 'KRISHNA MOBILE',
@@ -33,12 +33,20 @@ const DEFAULT: PosterConfig = {
   bgPattern: 'swoosh',
   accentColor: null,
   dimension: '1080x1350',
+  bgPhoto: null,
+  bgPhotoOpacity: 0.40,
+  fontStyle: 'outfit',
+  watermark: '',
+  showRibbon: false,
+  ribbonText: 'SPECIAL OFFER',
 };
 
 const ACCENT_PRESETS = [
   '#2563EB', '#7C3AED', '#DB2777', '#DC2626', '#D97706', '#059669', '#0891B2', '#F97316',
   '#4F46E5', '#BE185D', '#B91C1C', '#92400E', '#065F46', '#0C4A6E', '#FFFFFF', '#000000',
 ];
+
+const STORAGE_OPTS = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
 
 export default function App() {
   const [cfg, setCfg] = useState<PosterConfig>(DEFAULT);
@@ -51,7 +59,7 @@ export default function App() {
     setDone(false);
   }, []);
 
-  const imgUpload = (e: React.ChangeEvent<HTMLInputElement>, field: 'phoneImage' | 'logoImage') => {
+  const imgUpload = (e: React.ChangeEvent<HTMLInputElement>, field: 'phoneImage' | 'logoImage' | 'bgPhoto') => {
     const f = e.target.files?.[0];
     if (f) up({ [field]: URL.createObjectURL(f) });
     e.target.value = '';
@@ -62,8 +70,7 @@ export default function App() {
     setDl(true);
     try {
       await document.fonts.ready;
-      // Wait for images
-      await new Promise(r => setTimeout(r, 500));
+      await new Promise(r => setTimeout(r, 600));
       const can = await html2canvas(exportRef.current, {
         scale: 2,
         useCORS: true,
@@ -94,7 +101,7 @@ export default function App() {
   const badgeKeys = Object.keys(BADGE_STYLES) as BadgeStyle[];
   const bgKeys = Object.keys(BG_PATTERNS) as BgPattern[];
   const dimKeys = Object.keys(DIMENSIONS) as DimensionKey[];
-  const STORAGE_OPTS = ['64GB', '128GB', '256GB', '512GB', '1TB'];
+  const fontKeys = Object.keys(FONT_STYLES) as FontStyle[];
 
   return (
     <div className="app-shell">
@@ -126,6 +133,33 @@ export default function App() {
             </div>
           </Sec>
 
+          {/* Background Photo */}
+          <Sec icon={<Image size={15} />} title="Background Photo">
+            <UpBox label="Background Image" sub="Any photo from any angle or side"
+              has={!!cfg.bgPhoto} accept="image/*"
+              onChange={e => imgUpload(e, 'bgPhoto')} />
+            {cfg.bgPhoto && (
+              <>
+                <div style={{ marginTop: 8 }}>
+                  <IR label={`Photo Visibility: ${Math.round(cfg.bgPhotoOpacity * 100)}%`}>
+                    <input type="range" className="slider" min={0.05} max={1} step={0.05}
+                      value={cfg.bgPhotoOpacity}
+                      onChange={e => up({ bgPhotoOpacity: parseFloat(e.target.value) })} />
+                  </IR>
+                </div>
+                <button className="reset-btn" style={{ marginTop: 4 }}
+                  onClick={() => up({ bgPhoto: null })}>
+                  Remove Background Photo
+                </button>
+              </>
+            )}
+            {!cfg.bgPhoto && (
+              <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>
+                Upload any photo (product shot, city, abstract, etc.) as the poster background. Works with all templates.
+              </p>
+            )}
+          </Sec>
+
           {/* Shop */}
           <Sec icon="🏪" title="Shop Info">
             <IR label="Shop Name"><input className="inp" value={cfg.shopName} onChange={e => up({ shopName: e.target.value })} /></IR>
@@ -143,7 +177,7 @@ export default function App() {
               <IR label="Storage">
                 <div className="sel-wrap">
                   <select className="inp" value={cfg.storage} onChange={e => up({ storage: e.target.value })}>
-                    {STORAGE_OPTS.map(s => <option key={s}>{s}</option>)}
+                    {[...STORAGE_OPTS, 'Custom'].map(s => <option key={s}>{s}</option>)}
                   </select>
                   <ChevronDown size={13} className="sel-arr" />
                 </div>
@@ -163,8 +197,37 @@ export default function App() {
             <IR label="Features (1 per line, max 5)">
               <textarea className="inp" rows={4} value={cfg.features.join('\n')}
                 onChange={e => up({ features: e.target.value.split('\n').slice(0, 5) })}
-                placeholder="Brand New&#10;Seal Pack&#10;Orange Color" />
+                placeholder={"Brand New\nSeal Pack\nOrange Color"} />
             </IR>
+          </Sec>
+
+          {/* Ribbon / Offer Banner */}
+          <Sec icon={<Tag size={15} />} title="Offer Ribbon">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text1)' }}>
+                <input type="checkbox" checked={cfg.showRibbon}
+                  onChange={e => up({ showRibbon: e.target.checked })}
+                  style={{ accentColor: 'var(--accent)', width: 16, height: 16 }} />
+                Show ribbon badge
+              </label>
+            </div>
+            {cfg.showRibbon && (
+              <IR label="Ribbon Text">
+                <input className="inp" value={cfg.ribbonText}
+                  placeholder="SPECIAL OFFER / DIWALI SALE / EMI Available"
+                  onChange={e => up({ ribbonText: e.target.value })} />
+              </IR>
+            )}
+          </Sec>
+
+          {/* Watermark */}
+          <Sec icon={<Type size={15} />} title="Watermark">
+            <IR label="Watermark text (optional)">
+              <input className="inp" value={cfg.watermark}
+                placeholder="@krishnamobiile / krishnamobile.in"
+                onChange={e => up({ watermark: e.target.value })} />
+            </IR>
+            <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>Subtle diagonal text on the poster</p>
           </Sec>
 
           {/* Accent color */}
@@ -235,11 +298,21 @@ export default function App() {
           </PillGroup>
 
           {/* Background pattern */}
-          <PillGroup label="Background">
+          <PillGroup label="Background Pattern">
             {bgKeys.map(k => (
               <button key={k} className={`pill-btn ${cfg.bgPattern === k ? 'active' : ''}`}
                 onClick={() => up({ bgPattern: k })}>
                 {BG_PATTERNS[k].name}
+              </button>
+            ))}
+          </PillGroup>
+
+          {/* Font Style */}
+          <PillGroup label="Font Style">
+            {fontKeys.map(k => (
+              <button key={k} className={`pill-btn ${cfg.fontStyle === k ? 'active' : ''}`}
+                onClick={() => up({ fontStyle: k })}>
+                {FONT_STYLES[k].name}
               </button>
             ))}
           </PillGroup>
@@ -267,7 +340,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Hidden full-size export div — captured by html2canvas (no scale transform!) */}
+      {/* Hidden full-size export div */}
       <div style={{
         position: 'fixed', top: -99999, left: -99999, pointerEvents: 'none',
         width: w, height: h, overflow: 'hidden'
@@ -279,7 +352,7 @@ export default function App() {
 }
 
 /* ── Mini components ──────────────────────────────────────── */
-function Sec({ icon, title, children }: { icon: string; title: string; children: React.ReactNode }) {
+function Sec({ icon, title, children }: { icon: string | React.ReactNode; title: string; children: React.ReactNode }) {
   return (
     <div className="section">
       <div className="section-header">

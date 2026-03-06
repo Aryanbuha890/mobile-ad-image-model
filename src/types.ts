@@ -4,11 +4,15 @@ export type ThemeKey =
   | 'festival'
   | 'bold_sport'
   | 'purple_elite'
-  | 'emerald_fresh';
+  | 'emerald_fresh'
+  | 'ocean_blue'
+  | 'sunset_orange'
+  | 'midnight_gold';
 
-export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury';
+export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split';
 export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked';
-export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean';
+export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
+export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair';
 
 export interface PosterConfig {
   // Shop Info
@@ -34,6 +38,14 @@ export interface PosterConfig {
   bgPattern: BgPattern;
   accentColor: string | null; // null = use theme default
   dimension: DimensionKey;
+
+  // New features
+  bgPhoto: string | null;         // custom background photo
+  bgPhotoOpacity: number;         // 0.05 – 1.0, overlay on top of bg photo
+  fontStyle: FontStyle;
+  watermark: string;              // optional watermark text
+  showRibbon: boolean;            // sale/offer ribbon
+  ribbonText: string;
 }
 
 export type DimensionKey = '1080x1080' | '1080x1350' | '1080x1920';
@@ -49,6 +61,8 @@ export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
   bold_center: { name: 'Bold Center', desc: 'Full-bleed phone, overlay text' },
   side_split: { name: 'Side Split', desc: 'Phone right, text left column' },
   luxury: { name: 'Luxury', desc: 'Elegant framed card design' },
+  neon_glow: { name: 'Neon Glow', desc: 'Vibrant neon outlines & glow effects' },
+  minimal_split: { name: 'Minimal Split', desc: 'Half-color split with centered phone' },
 };
 
 export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
@@ -65,4 +79,15 @@ export const BG_PATTERNS: Record<BgPattern, { name: string }> = {
   dots: { name: 'Dots' },
   diagonal: { name: 'Diagonal' },
   clean: { name: 'Clean' },
+  circles: { name: 'Circles' },
+  hexagon: { name: 'Hexagon' },
+  cross: { name: 'Cross' },
+  radial: { name: 'Radial' },
+};
+
+export const FONT_STYLES: Record<FontStyle, { name: string; family: string }> = {
+  outfit: { name: 'Outfit (Modern)', family: "'Outfit','Inter',sans-serif" },
+  inter: { name: 'Inter (Clean)', family: "'Inter',sans-serif" },
+  oswald: { name: 'Oswald (Bold)', family: "'Oswald','Outfit',sans-serif" },
+  playfair: { name: 'Playfair (Elegant)', family: "'Playfair Display','Georgia',serif" },
 };

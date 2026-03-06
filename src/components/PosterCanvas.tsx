@@ -1,7 +1,7 @@
 import React, { forwardRef } from 'react';
 import type { PosterConfig, BadgeStyle, BgPattern, TemplateKey } from '../types';
 import { THEMES } from '../themes';
-import { DIMENSIONS } from '../types';
+import { DIMENSIONS, FONT_STYLES } from '../types';
 
 interface Props { config: PosterConfig; }
 
@@ -10,23 +10,46 @@ const PosterCanvas = forwardRef<HTMLDivElement, Props>(({ config }, ref) => {
     const dim = DIMENSIONS[config.dimension];
     const W = dim.w;
     const H = dim.h;
-    const acc = config.accentColor ?? th.priceBg; // custom accent or theme default
+    const acc = config.accentColor ?? th.priceBg;
+    const fontFamily = FONT_STYLES[config.fontStyle ?? 'outfit'].family;
 
     const feats = config.features.filter(f => f.trim()).slice(0, 5);
 
     return (
         <div ref={ref} style={{
             position: 'relative', width: W, height: H, overflow: 'hidden',
-            fontFamily: "'Outfit','Inter',sans-serif"
+            fontFamily
         }}>
             {/* Background */}
-            <BgLayer W={W} H={H} theme={th} accent={acc} pattern={config.bgPattern} />
+            <BgLayer W={W} H={H} theme={th} accent={acc} pattern={config.bgPattern}
+                bgPhoto={config.bgPhoto ?? null}
+                bgPhotoOpacity={config.bgPhotoOpacity ?? 0.35} />
+
+            {/* Ribbon */}
+            {config.showRibbon && config.ribbonText && (
+                <RibbonBadge text={config.ribbonText} W={W} H={H} acc={acc} />
+            )}
 
             {/* Render chosen template */}
-            {config.template === 'classic' && <ClassicLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
-            {config.template === 'bold_center' && <BoldCenterLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
-            {config.template === 'side_split' && <SideSplitLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
-            {config.template === 'luxury' && <LuxuryLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} />}
+            {config.template === 'classic' && <ClassicLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+            {config.template === 'bold_center' && <BoldCenterLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+            {config.template === 'side_split' && <SideSplitLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+            {config.template === 'luxury' && <LuxuryLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+            {config.template === 'neon_glow' && <NeonGlowLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+            {config.template === 'minimal_split' && <MinimalSplitLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} />}
+
+            {/* Watermark */}
+            {config.watermark && (
+                <div style={{
+                    position: 'absolute', bottom: H * 0.10, right: W * 0.03,
+                    fontSize: H * 0.014, color: 'rgba(255,255,255,0.22)',
+                    fontWeight: 600, letterSpacing: '0.08em',
+                    transform: 'rotate(-30deg)', transformOrigin: 'bottom right',
+                    pointerEvents: 'none', userSelect: 'none'
+                }}>
+                    {config.watermark}
+                </div>
+            )}
         </div>
     );
 });
@@ -35,15 +58,54 @@ PosterCanvas.displayName = 'PosterCanvas';
 export default PosterCanvas;
 
 /* ═══════════════════════════════════════════════════════════
+   RIBBON BADGE
+═══════════════════════════════════════════════════════════ */
+function RibbonBadge({ text, W, H, acc }: { text: string; W: number; H: number; acc: string }) {
+    return (
+        <div style={{
+            position: 'absolute', top: H * 0.072, left: -W * 0.005, zIndex: 10,
+            background: acc,
+            padding: `${H * 0.009}px ${W * 0.06}px ${H * 0.009}px ${W * 0.04}px`,
+            fontSize: H * 0.022, fontWeight: 800, color: '#fff',
+            letterSpacing: '0.05em',
+            clipPath: 'polygon(0 0, 100% 0, 95% 50%, 100% 100%, 0 100%)',
+            boxShadow: `0 4px 18px ${acc}88`,
+        }}>
+            {text}
+        </div>
+    );
+}
+
+/* ═══════════════════════════════════════════════════════════
    BACKGROUND LAYER
 ═══════════════════════════════════════════════════════════ */
-function BgLayer({ W, H, theme: th, accent, pattern }: {
+function BgLayer({ W, H, theme: th, accent, pattern, bgPhoto, bgPhotoOpacity }: {
     W: number; H: number; theme: any; accent: string; pattern: BgPattern;
+    bgPhoto: string | null; bgPhotoOpacity: number;
 }) {
     const svgW = W; const svgH = H;
     return (
         <>
+            {/* Base gradient */}
             <div style={{ position: 'absolute', inset: 0, background: th.bgGradient }} />
+
+            {/* Optional background photo */}
+            {bgPhoto && (
+                <>
+                    <img src={bgPhoto} alt="" crossOrigin="anonymous"
+                        style={{
+                            position: 'absolute', inset: 0, width: '100%', height: '100%',
+                            objectFit: 'cover', objectPosition: 'center'
+                        }} />
+                    {/* dimming overlay so elements stay readable */}
+                    <div style={{
+                        position: 'absolute', inset: 0,
+                        background: `rgba(0,0,0,${1 - bgPhotoOpacity})`,
+                    }} />
+                </>
+            )}
+
+            {/* SVG pattern overlay */}
             <svg style={{ position: 'absolute', inset: 0 }} width={svgW} height={svgH}
                 viewBox={`0 0 ${svgW} ${svgH}`}>
                 {pattern === 'swoosh' && [0, 1, 2].map(i => {
@@ -76,6 +138,45 @@ function BgLayer({ W, H, theme: th, accent, pattern }: {
                     return <line key={i} x1={off} y1={0} x2={off + H} y2={H}
                         stroke={th.swooshColor} strokeWidth={W * 0.025} opacity={0.12} />;
                 })}
+                {pattern === 'circles' && [0.15, 0.30, 0.46, 0.62, 0.78].map((r, i) => (
+                    <circle key={i} cx={W * 0.5} cy={H * 0.5} r={Math.min(W, H) * r}
+                        fill="none" stroke={th.swooshColor} strokeWidth={W * 0.018}
+                        opacity={th.swooshOpacity * (0.9 - i * 0.14)} />
+                ))}
+                {pattern === 'hexagon' && Array.from({ length: 6 }).map((_, row) =>
+                    Array.from({ length: 5 }).map((_, col) => {
+                        const s = 90;
+                        const ox = col * s * 1.73 + (row % 2) * s * 0.865 - 30;
+                        const oy = row * s * 1.5 - 30;
+                        const pts = Array.from({ length: 6 }).map((_, a) => {
+                            const angle = (Math.PI / 3) * a - Math.PI / 6;
+                            return `${ox + s * Math.cos(angle)},${oy + s * Math.sin(angle)}`;
+                        }).join(' ');
+                        return <polygon key={`${row}-${col}`} points={pts}
+                            fill="none" stroke={th.swooshColor} strokeWidth={2} opacity={0.18} />;
+                    })
+                )}
+                {pattern === 'cross' && <>
+                    {Array.from({ length: Math.ceil(W / 70) + 1 }).map((_, i) =>
+                        Array.from({ length: Math.ceil(H / 70) + 1 }).map((_, j) => {
+                            const cx2 = i * 70 + 35, cy2 = j * 70 + 35, sz = 12;
+                            return <g key={`${i}-${j}`} opacity={0.18}>
+                                <line x1={cx2 - sz} y1={cy2} x2={cx2 + sz} y2={cy2}
+                                    stroke={th.swooshColor} strokeWidth={2} />
+                                <line x1={cx2} y1={cy2 - sz} x2={cx2} y2={cy2 + sz}
+                                    stroke={th.swooshColor} strokeWidth={2} />
+                            </g>;
+                        })
+                    )}
+                </>}
+                {pattern === 'radial' && Array.from({ length: 18 }).map((_, i) => {
+                    const angle = (i / 18) * Math.PI * 2;
+                    const x2 = W * 0.5 + Math.cos(angle) * Math.max(W, H);
+                    const y2 = H * 0.5 + Math.sin(angle) * Math.max(W, H);
+                    return <line key={i} x1={W * 0.5} y1={H * 0.5} x2={x2} y2={y2}
+                        stroke={th.swooshColor} strokeWidth={W * 0.015}
+                        opacity={th.swooshOpacity * 0.6} />;
+                })}
             </svg>
         </>
     );
@@ -86,6 +187,7 @@ function BgLayer({ W, H, theme: th, accent, pattern }: {
 ═══════════════════════════════════════════════════════════ */
 interface LayoutProps {
     W: number; H: number; config: PosterConfig; th: any; acc: string; feats: string[];
+    fontFamily: string;
 }
 
 function Logo({ W, H, config, th }: Pick<LayoutProps, 'W' | 'H' | 'config' | 'th'>) {
@@ -322,7 +424,6 @@ function ClassicLayout({ W, H, config, th, acc, feats }: LayoutProps) {
         <div style={{
             position: 'absolute', top: H * 0.223, width: '100%', textAlign: 'center',
             padding: `0 ${W * 0.05}px`, boxSizing: 'border-box',
-            fontFamily: "'Inter',sans-serif"
         }}>
             {row1 && <div style={{
                 fontSize: H * 0.022, fontWeight: 500, color: th.featColor,
@@ -335,7 +436,8 @@ function ClassicLayout({ W, H, config, th, acc, feats }: LayoutProps) {
         {config.phoneImage && (
             <div style={{
                 position: 'absolute', top: H * 0.262, left: 0, right: 0,
-                height: H * 0.520, display: 'flex', alignItems: 'center', justifyContent: 'center'
+                bottom: footerH + H * 0.165,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 <div style={{
                     position: 'absolute', bottom: -10, left: '50%', transform: 'translateX(-50%)',
@@ -351,9 +453,9 @@ function ClassicLayout({ W, H, config, th, acc, feats }: LayoutProps) {
             </div>
         )}
 
-        {/* Badge */}
+        {/* Badge — bottom-anchored so it never overlaps the footer */}
         <div style={{
-            position: 'absolute', top: H * 0.822, left: 0, right: 0,
+            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
             display: 'flex', justifyContent: 'center', alignItems: 'center'
         }}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
@@ -395,7 +497,7 @@ function BoldCenterLayout({ W, H, config, th, acc, feats }: LayoutProps) {
             </div>
             <div style={{
                 fontSize: H * 0.020, color: 'rgba(255,255,255,0.82)',
-                marginTop: H * 0.006, fontFamily: "'Inter',sans-serif",
+                marginTop: H * 0.006,
                 padding: `0 ${W * 0.06}px`, textAlign: 'center'
             }}>{allFeats}</div>
         </div>
@@ -464,10 +566,10 @@ function SideSplitLayout({ W, H, config, th, acc, feats }: LayoutProps) {
                 borderRadius: 2, marginBottom: H * 0.018
             }} />
 
-            {/* Features vertical list */}
+            {/* Features */}
             <div style={{
                 display: 'flex', flexDirection: 'column', gap: H * 0.010,
-                marginBottom: H * 0.030, fontFamily: "'Inter',sans-serif"
+                marginBottom: H * 0.030
             }}>
                 {feats.map((f, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: W * 0.012 }}>
@@ -559,7 +661,6 @@ function LuxuryLayout({ W, H, config, th, acc, feats }: LayoutProps) {
                 }}>
                     <span style={{
                         fontSize: H * 0.018, fontWeight: 600, color: th.featColor,
-                        fontFamily: "'Inter',sans-serif"
                     }}>› {f}</span>
                 </div>
             ))}
@@ -579,16 +680,221 @@ function LuxuryLayout({ W, H, config, th, acc, feats }: LayoutProps) {
             </div>
         )}
 
-        {/* Decorative mid line */}
+        {/* Decorative mid line — sits just above the badge */}
         <div style={{
-            position: 'absolute', top: H * 0.788, left: W * 0.06, right: W * 0.06,
+            position: 'absolute', bottom: footerH + H * 0.158, left: W * 0.06, right: W * 0.06,
             height: 1, background: `${acc}55`
         }} />
 
-        {/* Badge */}
+        {/* Badge — bottom-anchored */}
         <div style={{
-            position: 'absolute', top: H * 0.808, left: 0, right: 0,
+            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
             display: 'flex', justifyContent: 'center'
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 5: NEON GLOW
+═══════════════════════════════════════════════════════════ */
+function NeonGlowLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const neonShadow = `0 0 12px ${acc}, 0 0 40px ${acc}88, 0 0 80px ${acc}44`;
+
+    return <>
+        {/* Neon top stripe */}
+        <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, height: 4,
+            background: acc, boxShadow: neonShadow
+        }} />
+
+        <Logo W={W} H={H} config={config} th={th} />
+
+        {/* Brand */}
+        <div style={{
+            position: 'absolute', top: H * 0.095, width: '100%', textAlign: 'center',
+            fontSize: H * 0.028, fontWeight: 600, color: acc,
+            letterSpacing: '0.15em', textTransform: 'uppercase',
+            textShadow: neonShadow
+        }}>{config.brand}</div>
+
+        {/* Model name with neon border */}
+        <div style={{
+            position: 'absolute', top: H * 0.128, left: W * 0.04, right: W * 0.04,
+            textAlign: 'center',
+            fontSize: H * 0.082, fontWeight: 900, color: '#FFFFFF',
+            letterSpacing: '-0.015em', lineHeight: 1.0,
+            textShadow: neonShadow,
+        }}>
+            {config.modelName.toUpperCase()}
+        </div>
+
+        {/* Neon separator line */}
+        <div style={{
+            position: 'absolute', top: H * 0.260, left: W * 0.1, right: W * 0.1,
+            height: 2, background: acc, boxShadow: neonShadow
+        }} />
+
+        {/* Features */}
+        <div style={{
+            position: 'absolute', top: H * 0.275, width: '100%', textAlign: 'center',
+            display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+            gap: `${H * 0.008}px ${W * 0.025}px`, padding: `0 ${W * 0.06}px`,
+            boxSizing: 'border-box'
+        }}>
+            {feats.map((f, i) => (
+                <span key={i} style={{
+                    fontSize: H * 0.020, color: '#FFFFFF', fontWeight: 500,
+                    padding: `${H * 0.005}px ${W * 0.022}px`,
+                    border: `1px solid ${acc}88`, borderRadius: H * 0.018,
+                    background: `${acc}15`,
+                    textShadow: `0 0 8px ${acc}88`
+                }}>{f}</span>
+            ))}
+        </div>
+
+        {/* Phone — constrained above the badge area */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.320, left: 0, right: 0,
+                bottom: footerH + H * 0.165,
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                {/* Neon glow behind phone */}
+                <div style={{
+                    position: 'absolute', width: W * 0.48, height: H * 0.36,
+                    background: `radial-gradient(ellipse, ${acc}44 0%, transparent 70%)`,
+                    filter: 'blur(30px)'
+                }} />
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: W * 0.82, objectFit: 'contain',
+                        filter: `drop-shadow(0 0 20px ${acc}88) drop-shadow(0 16px 32px rgba(0,0,0,0.4))`,
+                        zIndex: 1
+                    }} />
+            </div>
+        )}
+
+        {/* Neon separator — just above badge */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.155, left: W * 0.1, right: W * 0.1,
+            height: 2, background: acc, boxShadow: neonShadow
+        }} />
+
+        {/* Badge — bottom-anchored above footer */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', alignItems: 'center'
+        }}>
+            <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
+        </div>
+
+        <Footer W={W} H={H} config={config} th={th} top={footerTop} />
+
+        {/* Neon bottom stripe */}
+        <div style={{
+            position: 'absolute', bottom: footerH, left: 0, right: 0, height: 3,
+            background: acc, boxShadow: neonShadow
+        }} />
+    </>;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TEMPLATE 6: MINIMAL SPLIT (half color, centered phone)
+═══════════════════════════════════════════════════════════ */
+function MinimalSplitLayout({ W, H, config, th, acc, feats }: LayoutProps) {
+    const footerH = H * 0.088;
+    const footerTop = H - footerH;
+    const splitY = H * 0.45;
+
+    return <>
+        {/* Top half – accent color */}
+        <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, height: splitY,
+            background: acc,
+        }} />
+        {/* Bottom half – theme bg (already rendered by BgLayer, so just darken a bit) */}
+        <div style={{
+            position: 'absolute', top: splitY, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.08)'
+        }} />
+
+        {/* Logo pill */}
+        <div style={{
+            position: 'absolute', top: H * 0.030, left: W * 0.04,
+            background: 'rgba(0,0,0,0.20)', borderRadius: H * 0.018,
+            padding: `${H * 0.010}px ${W * 0.028}px`,
+            display: 'flex', alignItems: 'center',
+            border: '1px solid rgba(255,255,255,0.30)'
+        }}>
+            {config.logoImage
+                ? <img src={config.logoImage} alt="logo" crossOrigin="anonymous"
+                    style={{ maxHeight: H * 0.044, maxWidth: W * 0.18, objectFit: 'contain' }} />
+                : <span style={{ fontSize: H * 0.018, fontWeight: 800, color: '#FFFFFF', letterSpacing: '0.04em' }}>
+                    {config.shopName}
+                </span>}
+        </div>
+
+        {/* Brand top right */}
+        <div style={{
+            position: 'absolute', top: H * 0.036, right: W * 0.04,
+            fontSize: H * 0.022, fontWeight: 700, color: 'rgba(255,255,255,0.85)',
+            letterSpacing: '0.12em'
+        }}>{config.brand.toUpperCase()}</div>
+
+        {/* Model name in top half */}
+        <div style={{
+            position: 'absolute', top: H * 0.090, width: '100%', textAlign: 'center',
+            fontSize: H * 0.076, fontWeight: 900, color: '#FFFFFF',
+            letterSpacing: '-0.015em', lineHeight: 1.0,
+            padding: `0 ${W * 0.04}px`, boxSizing: 'border-box',
+            textShadow: '0 4px 20px rgba(0,0,0,0.25)'
+        }}>
+            {config.modelName.toUpperCase()}
+        </div>
+
+        {/* Phone centered over split — constrained above badge area */}
+        {config.phoneImage && (
+            <div style={{
+                position: 'absolute', top: H * 0.22, left: 0, right: 0,
+                bottom: footerH + H * 0.200,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                zIndex: 2
+            }}>
+                <img src={config.phoneImage} alt="" crossOrigin="anonymous"
+                    style={{
+                        maxHeight: '100%', maxWidth: W * 0.78, objectFit: 'contain',
+                        filter: 'drop-shadow(0 20px 40px rgba(0,0,0,0.40))',
+                    }} />
+            </div>
+        )}
+
+        {/* Features in bottom half */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.155, width: '100%',
+            display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
+            gap: `${H * 0.006}px ${W * 0.020}px`, padding: `0 ${W * 0.06}px`,
+            boxSizing: 'border-box', zIndex: 2
+        }}>
+            {feats.map((f, i) => (
+                <span key={i} style={{
+                    fontSize: H * 0.020, color: th.featColor, fontWeight: 500,
+                    padding: `${H * 0.005}px ${W * 0.022}px`,
+                    background: `${acc}22`, border: `1px solid ${acc}55`,
+                    borderRadius: H * 0.016,
+                }}>{f}</span>
+            ))}
+        </div>
+
+        {/* Badge — bottom-anchored */}
+        <div style={{
+            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
+            display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2
         }}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} />
         </div>
