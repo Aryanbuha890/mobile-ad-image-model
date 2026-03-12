@@ -15,10 +15,15 @@ export type ThemeKey =
   | 'royal_navy';
 
 export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband' | 'diagonal_cut' | 'spotlight' | 'glass_card' | 'mega_hero';
-export type BadgeStyle = 'combined' | 'separate' | 'wide_banner' | 'stacked' | 'tag_ribbon' | 'circle_price' | 'gradient_bar';
+export type BadgeStyle = 'none' | 'combined' | 'separate' | 'wide_banner' | 'stacked' | 'tag_ribbon' | 'circle_price' | 'gradient_bar';
 export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
 export type BgMode = 'design' | 'photo' | 'both';
-export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair';
+export type FontStyle = 'outfit' | 'inter' | 'oswald' | 'playfair' | 'montserrat' | 'poppins' | 'bebas' | 'raleway';
+export type BadgePosition = 'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+export type ExportFormat = 'png' | 'jpeg' | 'webp';
+export type ExportScale = 1 | 2 | 3;
+export type TextEffect = 'none' | 'outline' | 'gradient' | 'shadow' | 'glow';
+export type GradientDirection = 0 | 45 | 90 | 135 | 180 | 225 | 270 | 315;
 
 export interface PosterConfig {
   // Shop Info
@@ -34,6 +39,7 @@ export interface PosterConfig {
   storage: string;
   price: string;
   oldPrice: string;
+  emiText: string;
   features: string[];
   phoneImage: string | null;
 
@@ -41,17 +47,19 @@ export interface PosterConfig {
   theme: ThemeKey;
   template: TemplateKey;
   badgeStyle: BadgeStyle;
+  badgePosition: BadgePosition;
   bgPattern: BgPattern;
-  accentColor: string | null; // null = use theme default
+  accentColor: string | null;
   dimension: DimensionKey;
 
   // Background photo
   bgPhoto: string | null;
   bgPhotoOpacity: number;
-  showBgPattern: boolean;  // show SVG pattern on top of bg photo
-  bgMode: BgMode;  // 'design' = inbuilt only, 'photo' = bg image only, 'both' = both together
+  showBgPattern: boolean;
+  bgMode: BgMode;
+  gradientDirection: GradientDirection;
 
-  // Per-element color overrides (null = use theme default)
+  // Per-element color overrides
   modelTextColor: string | null;
   brandTextColor: string | null;
   featTextColor: string | null;
@@ -60,19 +68,46 @@ export interface PosterConfig {
   footerBgColor: string | null;
   footerTextColor: string | null;
 
-  // Extra
+  // Phone controls
+  phoneScale: number;
+  phoneOffsetX: number;
+  phoneOffsetY: number;
+  phoneRotation: number;
+
+  // Typography
   fontStyle: FontStyle;
+  modelFontSize: number;
+  featFontSize: number;
+  priceFontSize: number;
+  textEffect: TextEffect;
+
+  // Watermark
   watermark: string;
+  watermarkOpacity: number;
+  watermarkSize: number;
+
+  // Ribbon
   showRibbon: boolean;
   ribbonText: string;
+
+  // Export
+  exportFormat: ExportFormat;
+  exportScale: ExportScale;
+  jpegQuality: number;
+
+  // QR Code
+  qrCodeUrl: string;
+  showQrCode: boolean;
 }
 
-export type DimensionKey = '1080x1080' | '1080x1350' | '1080x1920';
+export type DimensionKey = '1080x1080' | '1080x1350' | '1080x1920' | '1200x628' | '1280x720';
 
 export const DIMENSIONS: Record<DimensionKey, { w: number; h: number; label: string }> = {
   '1080x1080': { w: 1080, h: 1080, label: 'Square 1:1' },
   '1080x1350': { w: 1080, h: 1350, label: 'Portrait 4:5' },
   '1080x1920': { w: 1080, h: 1920, label: 'Story 9:16' },
+  '1200x628': { w: 1200, h: 628, label: 'Facebook Ad' },
+  '1280x720': { w: 1280, h: 720, label: 'YouTube Thumb' },
 };
 
 export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
@@ -91,6 +126,7 @@ export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
 };
 
 export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
+  none: { name: 'No Badge' },
   combined: { name: 'Combined Pill' },
   separate: { name: 'Two Buttons' },
   wide_banner: { name: 'Wide Banner' },
@@ -98,6 +134,14 @@ export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
   tag_ribbon: { name: 'Tag Ribbon' },
   circle_price: { name: 'Circle Price' },
   gradient_bar: { name: 'Gradient Bar' },
+};
+
+export const BADGE_POSITIONS: Record<BadgePosition, { name: string }> = {
+  'bottom-center': { name: 'Bottom Center' },
+  'bottom-left': { name: 'Bottom Left' },
+  'bottom-right': { name: 'Bottom Right' },
+  'top-left': { name: 'Top Left' },
+  'top-right': { name: 'Top Right' },
 };
 
 export const BG_MODES: Record<BgMode, { name: string; desc: string }> = {
@@ -120,8 +164,103 @@ export const BG_PATTERNS: Record<BgPattern, { name: string }> = {
 };
 
 export const FONT_STYLES: Record<FontStyle, { name: string; family: string }> = {
-  outfit: { name: 'Outfit (Modern)', family: "'Outfit','Inter',sans-serif" },
-  inter: { name: 'Inter (Clean)', family: "'Inter',sans-serif" },
-  oswald: { name: 'Oswald (Bold)', family: "'Oswald','Outfit',sans-serif" },
-  playfair: { name: 'Playfair (Elegant)', family: "'Playfair Display','Georgia',serif" },
+  outfit: { name: 'Outfit', family: "'Outfit','Inter',sans-serif" },
+  inter: { name: 'Inter', family: "'Inter',sans-serif" },
+  oswald: { name: 'Oswald', family: "'Oswald','Outfit',sans-serif" },
+  playfair: { name: 'Playfair', family: "'Playfair Display','Georgia',serif" },
+  montserrat: { name: 'Montserrat', family: "'Montserrat','Inter',sans-serif" },
+  poppins: { name: 'Poppins', family: "'Poppins','Inter',sans-serif" },
+  bebas: { name: 'Bebas Neue', family: "'Bebas Neue','Oswald',sans-serif" },
+  raleway: { name: 'Raleway', family: "'Raleway','Inter',sans-serif" },
 };
+
+export const TEXT_EFFECTS: Record<TextEffect, { name: string }> = {
+  none: { name: 'None' },
+  outline: { name: 'Outline' },
+  gradient: { name: 'Gradient' },
+  shadow: { name: 'Deep Shadow' },
+  glow: { name: 'Glow' },
+};
+
+export const EXPORT_FORMATS: Record<ExportFormat, { name: string; mime: string; ext: string }> = {
+  png: { name: 'PNG', mime: 'image/png', ext: 'png' },
+  jpeg: { name: 'JPEG', mime: 'image/jpeg', ext: 'jpg' },
+  webp: { name: 'WebP', mime: 'image/webp', ext: 'webp' },
+};
+
+export const GRADIENT_DIRECTIONS: { value: GradientDirection; label: string }[] = [
+  { value: 0, label: '↑' },
+  { value: 45, label: '↗' },
+  { value: 90, label: '→' },
+  { value: 135, label: '↘' },
+  { value: 180, label: '↓' },
+  { value: 225, label: '↙' },
+  { value: 270, label: '←' },
+  { value: 315, label: '↖' },
+];
+
+export interface DesignPreset {
+  name: string;
+  config: Partial<PosterConfig>;
+}
+
+export const BUILT_IN_PRESETS: DesignPreset[] = [
+  {
+    name: '📱 Samsung Style',
+    config: {
+      theme: 'dark_premium', template: 'bold_center', badgeStyle: 'gradient_bar',
+      fontStyle: 'montserrat', bgPattern: 'clean', textEffect: 'none',
+    },
+  },
+  {
+    name: '🍎 iPhone Minimal',
+    config: {
+      theme: 'minimal_white', template: 'mega_hero', badgeStyle: 'stacked',
+      fontStyle: 'outfit', bgPattern: 'clean', textEffect: 'none',
+    },
+  },
+  {
+    name: '💰 Budget Phone Bold',
+    config: {
+      theme: 'bold_sport', template: 'triband', badgeStyle: 'tag_ribbon',
+      fontStyle: 'bebas', bgPattern: 'diagonal', textEffect: 'shadow',
+      showRibbon: true, ribbonText: 'BEST DEAL',
+    },
+  },
+  {
+    name: '✨ Luxury Gold',
+    config: {
+      theme: 'midnight_gold', template: 'luxury', badgeStyle: 'combined',
+      fontStyle: 'playfair', bgPattern: 'radial', textEffect: 'glow',
+    },
+  },
+  {
+    name: '🎮 Gaming Neon',
+    config: {
+      theme: 'cyber_teal', template: 'neon_card', badgeStyle: 'wide_banner',
+      fontStyle: 'oswald', bgPattern: 'hexagon', textEffect: 'glow',
+    },
+  },
+  {
+    name: '🌸 Soft Pastel',
+    config: {
+      theme: 'cherry_blossom', template: 'glass_card', badgeStyle: 'circle_price',
+      fontStyle: 'raleway', bgPattern: 'dots', textEffect: 'none',
+    },
+  },
+  {
+    name: '🎉 Festive Sale',
+    config: {
+      theme: 'festival', template: 'diagonal_cut', badgeStyle: 'tag_ribbon',
+      fontStyle: 'poppins', bgPattern: 'swoosh', textEffect: 'shadow',
+      showRibbon: true, ribbonText: 'FESTIVAL SALE',
+    },
+  },
+  {
+    name: '🔥 Spotlight Hero',
+    config: {
+      theme: 'ocean_blue', template: 'spotlight', badgeStyle: 'gradient_bar',
+      fontStyle: 'bebas', bgPattern: 'waves', textEffect: 'none',
+    },
+  },
+];

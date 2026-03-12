@@ -1,19 +1,27 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import html2canvas from 'html2canvas';
 import { motion } from 'motion/react';
+import useMeasure from 'react-use-measure';
 import {
   Upload, Download, Loader2, CheckCircle2,
   IndianRupee, ChevronDown, Sparkles, Tag, Type, Image,
+  Undo2, Redo2, Save, Trash2, ZoomIn,
+  RotateCcw, Move, Maximize,
+  QrCode, FileImage, Settings2,
 } from 'lucide-react';
 import PosterCanvas from './components/PosterCanvas';
 import { THEMES } from './themes';
-import { DIMENSIONS, TEMPLATES, BADGE_STYLES, BG_PATTERNS, BG_MODES, FONT_STYLES } from './types';
-import type { PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BgPattern, BgMode, FontStyle } from './types';
+import {
+  DIMENSIONS, TEMPLATES, BADGE_STYLES, BADGE_POSITIONS, BG_PATTERNS, BG_MODES,
+  FONT_STYLES, TEXT_EFFECTS, EXPORT_FORMATS, GRADIENT_DIRECTIONS, BUILT_IN_PRESETS,
+} from './types';
+import type {
+  PosterConfig, ThemeKey, DimensionKey, TemplateKey, BadgeStyle, BadgePosition,
+  BgPattern, BgMode, FontStyle, TextEffect, ExportFormat, ExportScale, GradientDirection,
+  DesignPreset,
+} from './types';
 
+/* ── Default Config ── */
 const DEFAULT: PosterConfig = {
   shopName: 'KRISHNA MOBILE',
   phone: '9574-111-000',
@@ -25,11 +33,13 @@ const DEFAULT: PosterConfig = {
   storage: '256GB',
   price: '1,25,999',
   oldPrice: '',
+  emiText: '',
   features: ['Brand New', 'Seal Pack', 'Orange Color', '1 Year Official Apple Store Warranty'],
   phoneImage: null,
   theme: 'minimal_white',
   template: 'classic',
   badgeStyle: 'combined',
+  badgePosition: 'bottom-center',
   bgPattern: 'swoosh',
   accentColor: null,
   dimension: '1080x1350',
@@ -37,6 +47,7 @@ const DEFAULT: PosterConfig = {
   bgPhotoOpacity: 0.40,
   showBgPattern: true,
   bgMode: 'design',
+  gradientDirection: 180,
   modelTextColor: null,
   brandTextColor: null,
   featTextColor: null,
@@ -44,10 +55,25 @@ const DEFAULT: PosterConfig = {
   storageBgColor: null,
   footerBgColor: null,
   footerTextColor: null,
+  phoneScale: 1.0,
+  phoneOffsetX: 0,
+  phoneOffsetY: 0,
+  phoneRotation: 0,
   fontStyle: 'outfit',
+  modelFontSize: 1.0,
+  featFontSize: 1.0,
+  priceFontSize: 1.0,
+  textEffect: 'none',
   watermark: '',
+  watermarkOpacity: 0.22,
+  watermarkSize: 1.0,
   showRibbon: false,
   ribbonText: 'SPECIAL OFFER',
+  exportFormat: 'png',
+  exportScale: 2,
+  jpegQuality: 0.92,
+  qrCodeUrl: '',
+  showQrCode: false,
 };
 
 const ACCENT_PRESETS = [
@@ -56,22 +82,103 @@ const ACCENT_PRESETS = [
 ];
 
 const STORAGE_OPTS = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
+const ZOOM_LEVELS = [
+  { label: 'Fit', value: 0 },
+  { label: '50%', value: 0.5 },
+  { label: '75%', value: 0.75 },
+  { label: '100%', value: 1 },
+];
+
+const PRESETS_KEY = 'poster-studio-presets';
+
+/* ── Undo/Redo Hook ── */
+function useHistory(initial: PosterConfig) {
+  const [past, setPast] = useState<PosterConfig[]>([]);
+  const [present, setPresent] = useState(initial);
+  const [future, setFuture] = useState<PosterConfig[]>([]);
+
+  const update = useCallback((patch: Partial<PosterConfig>) => {
+    setPresent(prev => {
+      setPast(p => [...p.slice(-49), prev]);
+      setFuture([]);
+      return { ...prev, ...patch };
+    });
+  }, []);
+
+  const set = useCallback((cfg: PosterConfig) => {
+    setPresent(prev => {
+      setPast(p => [...p.slice(-49), prev]);
+      setFuture([]);
+      return cfg;
+    });
+  }, []);
+
+  const undo = useCallback(() => {
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    setPast(p => p.slice(0, -1));
+    setFuture(f => [present, ...f]);
+    setPresent(prev);
+  }, [past, present]);
+
+  const redo = useCallback(() => {
+    if (future.length === 0) return;
+    const next = future[0];
+    setFuture(f => f.slice(1));
+    setPast(p => [...p, present]);
+    setPresent(next);
+  }, [future, present]);
+
+  return { cfg: present, update, set, undo, redo, canUndo: past.length > 0, canRedo: future.length > 0 };
+}
+
+/* ── Debounce Hook ── */
+function useDebouncedValue<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return debounced;
+}
+
+/* ── Presets localStorage ── */
+function loadUserPresets(): DesignPreset[] {
+  try {
+    const raw = localStorage.getItem(PRESETS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+function saveUserPresets(presets: DesignPreset[]) {
+  localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+}
 
 export default function App() {
-  const [cfg, setCfg] = useState<PosterConfig>(DEFAULT);
+  const { cfg, update: up, set: setCfg, undo, redo, canUndo, canRedo } = useHistory(DEFAULT);
   const [downloading, setDl] = useState(false);
   const [done, setDone] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(0); // 0 = fit
+  const [userPresets, setUserPresets] = useState<DesignPreset[]>(loadUserPresets);
+  const [measureRef, bounds] = useMeasure();
 
-  const up = useCallback((patch: Partial<PosterConfig>) => {
-    setCfg(p => ({ ...p, ...patch }));
-    setDone(false);
+  // Collapsible section state
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    images: true, bgmode: true, shop: false, product: true, ribbon: false,
+    watermark: false, colors: false, accent: false, phone: false, typography: false,
+    size: false, export: false, qrcode: false, presets: true,
+  });
+
+  const toggleSection = useCallback((key: string) => {
+    setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
   }, []);
+
+  // Debounce config for preview (avoids re-render storms on typing)
+  const debouncedCfg = useDebouncedValue(cfg, 150);
 
   const imgUpload = (e: React.ChangeEvent<HTMLInputElement>, field: 'phoneImage' | 'logoImage' | 'bgPhoto') => {
     const f = e.target.files?.[0];
     if (f) {
-      // Convert to base64 data URL (not blob URL) so html-to-image can embed it
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = reader.result as string;
@@ -93,8 +200,9 @@ export default function App() {
       await document.fonts.ready;
       await new Promise(r => setTimeout(r, 600));
       const { w: pw, h: ph } = DIMENSIONS[cfg.dimension];
+      const fmt = EXPORT_FORMATS[cfg.exportFormat];
       const can = await html2canvas(exportRef.current, {
-        scale: 2,
+        scale: cfg.exportScale,
         useCORS: true,
         allowTaint: true,
         backgroundColor: null,
@@ -105,8 +213,9 @@ export default function App() {
         windowHeight: ph,
       });
       const link = document.createElement('a');
-      link.download = `poster-${cfg.modelName.replace(/\s+/g, '-').toLowerCase()}.png`;
-      link.href = can.toDataURL('image/png');
+      const quality = cfg.exportFormat === 'jpeg' ? cfg.jpegQuality : undefined;
+      link.download = `poster-${cfg.modelName.replace(/\s+/g, '-').toLowerCase()}.${fmt.ext}`;
+      link.href = can.toDataURL(fmt.mime, quality);
       link.click();
       setDone(true);
       setTimeout(() => setDone(false), 3000);
@@ -114,9 +223,51 @@ export default function App() {
     setDl(false);
   };
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); download(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [undo, redo]);
+
+  // Preset management
+  const applyPreset = (preset: DesignPreset) => {
+    up(preset.config);
+  };
+
+  const savePreset = () => {
+    const name = prompt('Preset name:');
+    if (!name) return;
+    const { phoneImage, logoImage, bgPhoto, ...rest } = cfg;
+    const newPreset: DesignPreset = { name: `💾 ${name}`, config: rest };
+    const updated = [...userPresets, newPreset];
+    setUserPresets(updated);
+    saveUserPresets(updated);
+  };
+
+  const deletePreset = (idx: number) => {
+    const updated = userPresets.filter((_, i) => i !== idx);
+    setUserPresets(updated);
+    saveUserPresets(updated);
+  };
+
   const { w, h } = DIMENSIONS[cfg.dimension];
-  const maxW = 400, maxH = 560;
-  const scale = Math.min(maxW / w, maxH / h);
+
+  // Zoom calculation
+  const previewScale = useMemo(() => {
+    if (zoom === 0) {
+      if (!bounds.width || !bounds.height) return 0.5; // default scale before measurement
+      // Account for 24px padding inside .preview-wrapper + some buffer
+      const maxW = bounds.width - 40;
+      const maxH = bounds.height - 40;
+      return Math.min(maxW / w, maxH / h, 1);
+    }
+    return zoom;
+  }, [zoom, w, h, bounds.width, bounds.height]);
 
   const themeKeys = Object.keys(THEMES) as ThemeKey[];
   const templateKeys = Object.keys(TEMPLATES) as TemplateKey[];
@@ -125,43 +276,86 @@ export default function App() {
   const bgModeKeys = Object.keys(BG_MODES) as BgMode[];
   const dimKeys = Object.keys(DIMENSIONS) as DimensionKey[];
   const fontKeys = Object.keys(FONT_STYLES) as FontStyle[];
+  const textEffectKeys = Object.keys(TEXT_EFFECTS) as TextEffect[];
+  const badgePosKeys = Object.keys(BADGE_POSITIONS) as BadgePosition[];
+  const exportFmtKeys = Object.keys(EXPORT_FORMATS) as ExportFormat[];
 
   return (
     <div className="app-shell">
-      {/* Navbar */}
+      {/* ── Navbar ── */}
       <nav className="navbar">
         <div className="navbar-brand">
-          <div className="brand-icon"><Sparkles size={18} /></div>
+          <div className="brand-icon"><Sparkles size={16} /></div>
           <div>
             <h1 className="brand-title">Poster Studio</h1>
-            <p className="brand-sub">Krishna Mobile Ad Generator</p>
+            <p className="brand-sub">Professional Ad Generator</p>
           </div>
         </div>
-        <span className="live-badge">● LIVE</span>
+        <div className="navbar-actions">
+          <div className="undo-redo">
+            <button className="undo-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+              <Undo2 size={14} />
+            </button>
+            <button className="undo-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+              <Redo2 size={14} />
+            </button>
+          </div>
+          <span className="live-badge">● LIVE</span>
+        </div>
       </nav>
 
       <div className="main-layout">
-        {/* ── LEFT: Form ── */}
+        {/* ══════ LEFT PANEL: Controls ══════ */}
         <div className="left-panel">
 
-          {/* Images */}
-          <Sec icon="📷" title="Upload Images">
+          {/* Presets */}
+          <Sec id="presets" icon={<Sparkles size={13} />} title="Quick Presets"
+            open={openSections.presets} toggle={toggleSection}>
+            <div className="preset-row">
+              {BUILT_IN_PRESETS.map((p, i) => (
+                <button key={i} className="preset-btn" onClick={() => applyPreset(p)}>{p.name}</button>
+              ))}
+            </div>
+            {userPresets.length > 0 && (
+              <>
+                <div className="inp-label" style={{ marginTop: 6 }}>Your Presets</div>
+                <div className="preset-row">
+                  {userPresets.map((p, i) => (
+                    <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                      <button className="preset-btn" onClick={() => applyPreset(p)}>{p.name}</button>
+                      <button className="preset-btn delete" onClick={() => deletePreset(i)} title="Delete">
+                        <Trash2 size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+            <button className="preset-btn save" onClick={savePreset}>
+              <Save size={10} style={{ marginRight: 4 }} /> Save Current as Preset
+            </button>
+          </Sec>
+
+          {/* Upload Images */}
+          <Sec id="images" icon="📷" title="Upload Images"
+            open={openSections.images} toggle={toggleSection}>
             <div className="upload-grid">
-              <UpBox label="Phone PNG" sub="Transparent bg (remove.bg)"
+              <UpBox label="Phone PNG" sub="Transparent bg"
                 has={!!cfg.phoneImage} accept="image/*"
                 onChange={e => imgUpload(e, 'phoneImage')} />
-              <UpBox label="Shop Logo" sub="Logo with transparent bg"
+              <UpBox label="Shop Logo" sub="Transparent bg"
                 has={!!cfg.logoImage} accept="image/*"
                 onChange={e => imgUpload(e, 'logoImage')} />
             </div>
           </Sec>
 
           {/* Background Mode */}
-          <Sec icon={<Image size={15} />} title="Background Mode">
-            <div className="pill-row" style={{ marginBottom: 8 }}>
+          <Sec id="bgmode" icon={<Image size={13} />} title="Background"
+            open={openSections.bgmode} toggle={toggleSection}>
+            <div className="pill-row" style={{ marginBottom: 4 }}>
               {bgModeKeys.map(k => (
                 <button key={k}
-                  className={`pill-btn ${cfg.bgMode === k ? 'active' : ''} ${k === 'photo' && !cfg.bgPhoto ? 'disabled-pill' : ''} ${k === 'both' && !cfg.bgPhoto ? 'disabled-pill' : ''}`}
+                  className={`pill-btn ${cfg.bgMode === k ? 'active' : ''} ${(k === 'photo' || k === 'both') && !cfg.bgPhoto ? 'disabled-pill' : ''}`}
                   onClick={() => {
                     if ((k === 'photo' || k === 'both') && !cfg.bgPhoto) return;
                     up({ bgMode: k });
@@ -171,39 +365,46 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <UpBox label="Background Image" sub="Any photo from any angle or side"
+            <UpBox label="Background Image" sub="Custom background"
               has={!!cfg.bgPhoto} accept="image/*"
               onChange={e => imgUpload(e, 'bgPhoto')} />
             {cfg.bgPhoto && (
               <>
-                <div style={{ marginTop: 8 }}>
-                  <IR label={`Photo Visibility: ${Math.round(cfg.bgPhotoOpacity * 100)}%`}>
-                    <input type="range" className="slider" min={0.05} max={1} step={0.05}
-                      value={cfg.bgPhotoOpacity}
-                      onChange={e => up({ bgPhotoOpacity: parseFloat(e.target.value) })} />
-                  </IR>
-                </div>
+                <IR label={`Visibility: ${Math.round(cfg.bgPhotoOpacity * 100)}%`}>
+                  <input type="range" className="slider" min={0.05} max={1} step={0.05}
+                    value={cfg.bgPhotoOpacity}
+                    onChange={e => up({ bgPhotoOpacity: parseFloat(e.target.value) })} />
+                </IR>
                 {cfg.bgMode === 'both' && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)', marginTop: 6 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 11, color: 'var(--text1)' }}>
                     <input type="checkbox" checked={cfg.showBgPattern}
                       onChange={e => up({ showBgPattern: e.target.checked })}
-                      style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
-                    Show pattern design on top of photo
+                      style={{ accentColor: 'var(--accent)', width: 13, height: 13 }} />
+                    Show pattern overlay
                   </label>
                 )}
-                <button className="reset-btn" style={{ marginTop: 6 }}
-                  onClick={() => up({ bgPhoto: null, bgMode: 'design' })}>✕ Remove Background Photo</button>
+                <button className="reset-btn" onClick={() => up({ bgPhoto: null, bgMode: 'design' })}>
+                  ✕ Remove Background Photo
+                </button>
               </>
             )}
-            {!cfg.bgPhoto && (
-              <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>
-                Upload a photo to unlock "Photo Only" and "Both" modes. Currently showing inbuilt designs.
-              </p>
-            )}
+            <IR label="Gradient Direction">
+              <div className="dim-grid">
+                {GRADIENT_DIRECTIONS.map(gd => (
+                  <button key={gd.value}
+                    className={`dim-btn ${cfg.gradientDirection === gd.value ? 'active' : ''}`}
+                    onClick={() => up({ gradientDirection: gd.value as GradientDirection })}
+                    style={{ minWidth: 28 }}>
+                    {gd.label}
+                  </button>
+                ))}
+              </div>
+            </IR>
           </Sec>
 
-          {/* Shop */}
-          <Sec icon="🏪" title="Shop Info">
+          {/* Shop Info */}
+          <Sec id="shop" icon="🏪" title="Shop Info"
+            open={openSections.shop} toggle={toggleSection}>
             <IR label="Shop Name"><input className="inp" value={cfg.shopName} onChange={e => up({ shopName: e.target.value })} /></IR>
             <div className="two-col">
               <IR label="Phone Number"><input className="inp" value={cfg.phone} onChange={e => up({ phone: e.target.value })} /></IR>
@@ -213,7 +414,8 @@ export default function App() {
           </Sec>
 
           {/* Product */}
-          <Sec icon="📱" title="Product">
+          <Sec id="product" icon="📱" title="Product"
+            open={openSections.product} toggle={toggleSection}>
             <div className="two-col">
               <IR label="Brand"><input className="inp" value={cfg.brand} onChange={e => up({ brand: e.target.value })} /></IR>
               <IR label="Storage">
@@ -221,91 +423,157 @@ export default function App() {
                   <select className="inp" value={cfg.storage} onChange={e => up({ storage: e.target.value })}>
                     {[...STORAGE_OPTS, 'Custom'].map(s => <option key={s}>{s}</option>)}
                   </select>
-                  <ChevronDown size={13} className="sel-arr" />
+                  <ChevronDown size={12} className="sel-arr" />
                 </div>
               </IR>
             </div>
             <IR label="Model Name"><input className="inp" value={cfg.modelName} onChange={e => up({ modelName: e.target.value })} /></IR>
             <div className="two-col">
               <IR label="Price ₹">
-                <div className="inp-icon-w"><IndianRupee size={13} className="inp-ico" />
+                <div className="inp-icon-w"><IndianRupee size={12} className="inp-ico" />
                   <input className="inp pl" value={cfg.price} onChange={e => up({ price: e.target.value })} /></div>
               </IR>
-              <IR label="Old Price (optional)">
-                <div className="inp-icon-w"><IndianRupee size={13} className="inp-ico" />
+              <IR label="Old Price">
+                <div className="inp-icon-w"><IndianRupee size={12} className="inp-ico" />
                   <input className="inp pl" value={cfg.oldPrice} placeholder="0" onChange={e => up({ oldPrice: e.target.value })} /></div>
               </IR>
             </div>
+            <IR label="EMI Text (optional)">
+              <input className="inp" value={cfg.emiText} placeholder="Starting ₹999/mo"
+                onChange={e => up({ emiText: e.target.value })} />
+            </IR>
             <IR label="Features (1 per line, max 5)">
-              <textarea className="inp" rows={4} value={cfg.features.join('\n')}
+              <textarea className="inp" rows={3} value={cfg.features.join('\n')}
                 onChange={e => up({ features: e.target.value.split('\n').slice(0, 5) })}
                 placeholder={"Brand New\nSeal Pack\nOrange Color"} />
             </IR>
           </Sec>
 
-          {/* Ribbon / Offer Banner */}
-          <Sec icon={<Tag size={15} />} title="Offer Ribbon">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text1)' }}>
-                <input type="checkbox" checked={cfg.showRibbon}
-                  onChange={e => up({ showRibbon: e.target.checked })}
-                  style={{ accentColor: 'var(--accent)', width: 16, height: 16 }} />
-                Show ribbon badge
-              </label>
-            </div>
+          {/* Phone Controls */}
+          <Sec id="phone" icon={<Move size={13} />} title="Phone Position & Size"
+            open={openSections.phone} toggle={toggleSection}>
+            <IR label={`Scale: ${Math.round(cfg.phoneScale * 100)}%`}>
+              <input type="range" className="slider" min={0.1} max={5.0} step={0.02}
+                value={cfg.phoneScale}
+                onChange={e => up({ phoneScale: parseFloat(e.target.value) })} />
+            </IR>
+            <IR label={`Horizontal: ${cfg.phoneOffsetX > 0 ? '+' : ''}${cfg.phoneOffsetX}%`}>
+              <input type="range" className="slider" min={-250} max={250} step={1}
+                value={cfg.phoneOffsetX}
+                onChange={e => up({ phoneOffsetX: parseInt(e.target.value) })} />
+            </IR>
+            <IR label={`Vertical: ${cfg.phoneOffsetY > 0 ? '+' : ''}${cfg.phoneOffsetY}%`}>
+              <input type="range" className="slider" min={-250} max={250} step={1}
+                value={cfg.phoneOffsetY}
+                onChange={e => up({ phoneOffsetY: parseInt(e.target.value) })} />
+            </IR>
+            <IR label={`Rotation: ${cfg.phoneRotation}°`}>
+              <input type="range" className="slider" min={-30} max={30} step={1}
+                value={cfg.phoneRotation}
+                onChange={e => up({ phoneRotation: parseInt(e.target.value) })} />
+            </IR>
+            <button className="reset-btn" onClick={() => up({
+              phoneScale: 1, phoneOffsetX: 0, phoneOffsetY: 0, phoneRotation: 0
+            })}>
+              <RotateCcw size={10} style={{ marginRight: 3 }} /> Reset Position
+            </button>
+          </Sec>
+
+          {/* Typography */}
+          <Sec id="typography" icon={<Type size={13} />} title="Typography"
+            open={openSections.typography} toggle={toggleSection}>
+            <IR label={`Model Font Size: ${Math.round(cfg.modelFontSize * 100)}%`}>
+              <input type="range" className="slider" min={0.5} max={2} step={0.05}
+                value={cfg.modelFontSize}
+                onChange={e => up({ modelFontSize: parseFloat(e.target.value) })} />
+            </IR>
+            <IR label={`Feature Font Size: ${Math.round(cfg.featFontSize * 100)}%`}>
+              <input type="range" className="slider" min={0.5} max={2} step={0.05}
+                value={cfg.featFontSize}
+                onChange={e => up({ featFontSize: parseFloat(e.target.value) })} />
+            </IR>
+            <IR label={`Price Font Size: ${Math.round(cfg.priceFontSize * 100)}%`}>
+              <input type="range" className="slider" min={0.5} max={2} step={0.05}
+                value={cfg.priceFontSize}
+                onChange={e => up({ priceFontSize: parseFloat(e.target.value) })} />
+            </IR>
+            <IR label="Text Effect">
+              <div className="pill-row">
+                {textEffectKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.textEffect === k ? 'active' : ''}`}
+                    onClick={() => up({ textEffect: k })}>{TEXT_EFFECTS[k].name}</button>
+                ))}
+              </div>
+            </IR>
+          </Sec>
+
+          {/* Ribbon */}
+          <Sec id="ribbon" icon={<Tag size={13} />} title="Offer Ribbon"
+            open={openSections.ribbon} toggle={toggleSection}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)' }}>
+              <input type="checkbox" checked={cfg.showRibbon}
+                onChange={e => up({ showRibbon: e.target.checked })}
+                style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
+              Show ribbon badge
+            </label>
             {cfg.showRibbon && (
               <IR label="Ribbon Text">
                 <input className="inp" value={cfg.ribbonText}
-                  placeholder="SPECIAL OFFER / DIWALI SALE / EMI Available"
+                  placeholder="SPECIAL OFFER / DIWALI SALE"
                   onChange={e => up({ ribbonText: e.target.value })} />
               </IR>
             )}
           </Sec>
 
           {/* Watermark */}
-          <Sec icon={<Type size={15} />} title="Watermark">
-            <IR label="Watermark text (optional)">
+          <Sec id="watermark" icon={<Type size={13} />} title="Watermark"
+            open={openSections.watermark} toggle={toggleSection}>
+            <IR label="Watermark text">
               <input className="inp" value={cfg.watermark}
-                placeholder="@krishnamobiile / krishnamobile.in"
+                placeholder="@krishnamobiile"
                 onChange={e => up({ watermark: e.target.value })} />
             </IR>
-            <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>Subtle diagonal text on the poster</p>
+            <IR label={`Opacity: ${Math.round(cfg.watermarkOpacity * 100)}%`}>
+              <input type="range" className="slider" min={0.05} max={0.5} step={0.01}
+                value={cfg.watermarkOpacity}
+                onChange={e => up({ watermarkOpacity: parseFloat(e.target.value) })} />
+            </IR>
+            <IR label={`Size: ${Math.round(cfg.watermarkSize * 100)}%`}>
+              <input type="range" className="slider" min={0.5} max={2} step={0.1}
+                value={cfg.watermarkSize}
+                onChange={e => up({ watermarkSize: parseFloat(e.target.value) })} />
+            </IR>
           </Sec>
 
-          {/* Custom Element Colors */}
-          <Sec icon="🖌️" title="Custom Colors">
-            <p style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8 }}>Override individual element colors. Leave empty to use theme default.</p>
+          {/* Custom Colors */}
+          <Sec id="colors" icon="🖌️" title="Custom Colors"
+            open={openSections.colors} toggle={toggleSection}>
+            <p style={{ fontSize: 10, color: 'var(--text2)', marginBottom: 4 }}>Override individual colors. Leave empty for theme default.</p>
             <div className="two-col">
-              <ColorOverride label="Model Name Text" value={cfg.modelTextColor}
-                onChange={v => up({ modelTextColor: v })} />
-              <ColorOverride label="Brand Text" value={cfg.brandTextColor}
-                onChange={v => up({ brandTextColor: v })} />
+              <ColorOverride label="Model Text" value={cfg.modelTextColor} onChange={v => up({ modelTextColor: v })} />
+              <ColorOverride label="Brand Text" value={cfg.brandTextColor} onChange={v => up({ brandTextColor: v })} />
             </div>
             <div className="two-col">
-              <ColorOverride label="Feature Text" value={cfg.featTextColor}
-                onChange={v => up({ featTextColor: v })} />
-              <ColorOverride label="Price Badge" value={cfg.priceBgColor}
-                onChange={v => up({ priceBgColor: v })} />
+              <ColorOverride label="Feature Text" value={cfg.featTextColor} onChange={v => up({ featTextColor: v })} />
+              <ColorOverride label="Price Badge" value={cfg.priceBgColor} onChange={v => up({ priceBgColor: v })} />
             </div>
             <div className="two-col">
-              <ColorOverride label="Storage Badge" value={cfg.storageBgColor}
-                onChange={v => up({ storageBgColor: v })} />
-              <ColorOverride label="Footer Background" value={cfg.footerBgColor}
-                onChange={v => up({ footerBgColor: v })} />
+              <ColorOverride label="Storage Badge" value={cfg.storageBgColor} onChange={v => up({ storageBgColor: v })} />
+              <ColorOverride label="Footer Bg" value={cfg.footerBgColor} onChange={v => up({ footerBgColor: v })} />
             </div>
-            <ColorOverride label="Footer Text" value={cfg.footerTextColor}
-              onChange={v => up({ footerTextColor: v })} />
+            <ColorOverride label="Footer Text" value={cfg.footerTextColor} onChange={v => up({ footerTextColor: v })} />
             {(cfg.modelTextColor || cfg.brandTextColor || cfg.featTextColor ||
               cfg.priceBgColor || cfg.storageBgColor || cfg.footerBgColor || cfg.footerTextColor) && (
                 <button className="reset-btn" onClick={() => up({
                   modelTextColor: null, brandTextColor: null, featTextColor: null,
                   priceBgColor: null, storageBgColor: null, footerBgColor: null, footerTextColor: null
-                })}>↺ Reset all colors to theme</button>
+                })}>↺ Reset all to theme</button>
               )}
           </Sec>
 
-          {/* Accent color */}
-          <Sec icon="🎨" title="Accent Color">
+          {/* Accent Color */}
+          <Sec id="accent" icon="🎨" title="Accent Color"
+            open={openSections.accent} toggle={toggleSection}>
             <div className="color-grid">
               {ACCENT_PRESETS.map(c => (
                 <button key={c} className={`color-btn ${cfg.accentColor === c ? 'active' : ''}`}
@@ -313,11 +581,11 @@ export default function App() {
                   onClick={() => up({ accentColor: cfg.accentColor === c ? null : c })}
                   title={c} />
               ))}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexBasis: '100%' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexBasis: '100%' }}>
                 <input type="color" className="color-picker"
                   value={cfg.accentColor ?? '#2563EB'}
                   onChange={e => up({ accentColor: e.target.value })} />
-                <span style={{ fontSize: 11, color: 'var(--text2)' }}>Custom color</span>
+                <span style={{ fontSize: 10, color: 'var(--text2)' }}>Custom</span>
                 {cfg.accentColor && (
                   <button className="reset-btn" onClick={() => up({ accentColor: null })}>Reset</button>
                 )}
@@ -325,8 +593,27 @@ export default function App() {
             </div>
           </Sec>
 
-          {/* Size */}
-          <Sec icon="📐" title="Poster Size">
+          {/* QR Code */}
+          <Sec id="qrcode" icon={<QrCode size={13} />} title="QR Code"
+            open={openSections.qrcode} toggle={toggleSection}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)' }}>
+              <input type="checkbox" checked={cfg.showQrCode}
+                onChange={e => up({ showQrCode: e.target.checked })}
+                style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
+              Show QR Code on poster
+            </label>
+            {cfg.showQrCode && (
+              <IR label="URL">
+                <input className="inp" value={cfg.qrCodeUrl}
+                  placeholder="https://your-product-link.com"
+                  onChange={e => up({ qrCodeUrl: e.target.value })} />
+              </IR>
+            )}
+          </Sec>
+
+          {/* Poster Size */}
+          <Sec id="size" icon={<Maximize size={13} />} title="Poster Size"
+            open={openSections.size} toggle={toggleSection}>
             <div className="dim-grid">
               {dimKeys.map(d => (
                 <button key={d} className={`dim-btn ${cfg.dimension === d ? 'active' : ''}`}
@@ -335,82 +622,131 @@ export default function App() {
             </div>
           </Sec>
 
+          {/* Export Settings */}
+          <Sec id="export" icon={<FileImage size={13} />} title="Export Settings"
+            open={openSections.export} toggle={toggleSection}>
+            <IR label="Format">
+              <div className="pill-row">
+                {exportFmtKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.exportFormat === k ? 'active' : ''}`}
+                    onClick={() => up({ exportFormat: k })}>{EXPORT_FORMATS[k].name}</button>
+                ))}
+              </div>
+            </IR>
+            <IR label="Resolution">
+              <div className="pill-row">
+                {([1, 2, 3] as ExportScale[]).map(s => (
+                  <button key={s} className={`pill-btn ${cfg.exportScale === s ? 'active' : ''}`}
+                    onClick={() => up({ exportScale: s })}>{s}x{s === 1 ? '' : s === 2 ? ' (HD)' : ' (Print)'}</button>
+                ))}
+              </div>
+            </IR>
+            {cfg.exportFormat === 'jpeg' && (
+              <IR label={`JPEG Quality: ${Math.round(cfg.jpegQuality * 100)}%`}>
+                <input type="range" className="slider" min={0.1} max={1} step={0.05}
+                  value={cfg.jpegQuality}
+                  onChange={e => up({ jpegQuality: parseFloat(e.target.value) })} />
+              </IR>
+            )}
+          </Sec>
+
         </div>
 
-        {/* ── RIGHT: Preview ── */}
+        {/* ══════ RIGHT PANEL: Preview ══════ */}
         <div className="right-panel">
 
-          {/* Theme */}
-          <PillGroup label="Theme">
-            {themeKeys.map(k => (
-              <button key={k} className={`pill-btn ${cfg.theme === k ? 'active' : ''}`}
-                onClick={() => up({ theme: k })}>
-                {THEMES[k].emoji} {THEMES[k].name}
-              </button>
-            ))}
-          </PillGroup>
+          {/* Toolbar: Theme, Template, Badge, Pattern, Font */}
+          <div className="toolbar-area">
+            <PillGroup label="Theme">
+              {themeKeys.map(k => (
+                <button key={k} className={`pill-btn ${cfg.theme === k ? 'active' : ''}`}
+                  onClick={() => up({ theme: k })}>
+                  {THEMES[k].emoji} {THEMES[k].name}
+                </button>
+              ))}
+            </PillGroup>
+            <PillGroup label="Template">
+              {templateKeys.map(k => (
+                <button key={k} className={`pill-btn ${cfg.template === k ? 'active' : ''}`}
+                  onClick={() => up({ template: k })} title={TEMPLATES[k].desc}>
+                  {TEMPLATES[k].name}
+                </button>
+              ))}
+            </PillGroup>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <PillGroup label="Badge Style">
+                {badgeKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.badgeStyle === k ? 'active' : ''}`}
+                    onClick={() => up({ badgeStyle: k })}>{BADGE_STYLES[k].name}</button>
+                ))}
+              </PillGroup>
+              <PillGroup label="Badge Position">
+                {badgePosKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.badgePosition === k ? 'active' : ''}`}
+                    onClick={() => up({ badgePosition: k })}>{BADGE_POSITIONS[k].name}</button>
+                ))}
+              </PillGroup>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <PillGroup label="Pattern">
+                {bgKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.bgPattern === k ? 'active' : ''}`}
+                    onClick={() => up({ bgPattern: k })}>{BG_PATTERNS[k].name}</button>
+                ))}
+              </PillGroup>
+              <PillGroup label="Font">
+                {fontKeys.map(k => (
+                  <button key={k} className={`pill-btn ${cfg.fontStyle === k ? 'active' : ''}`}
+                    onClick={() => up({ fontStyle: k })}>{FONT_STYLES[k].name}</button>
+                ))}
+              </PillGroup>
+            </div>
+          </div>
 
-          {/* Template */}
-          <PillGroup label="Template">
-            {templateKeys.map(k => (
-              <button key={k} className={`pill-btn ${cfg.template === k ? 'active' : ''}`}
-                onClick={() => up({ template: k })}
-                title={TEMPLATES[k].desc}>
-                {TEMPLATES[k].name}
-              </button>
-            ))}
-          </PillGroup>
-
-          {/* Badge */}
-          <PillGroup label="Price Badge Style">
-            {badgeKeys.map(k => (
-              <button key={k} className={`pill-btn ${cfg.badgeStyle === k ? 'active' : ''}`}
-                onClick={() => up({ badgeStyle: k })}>
-                {BADGE_STYLES[k].name}
-              </button>
-            ))}
-          </PillGroup>
-
-          {/* Background pattern */}
-          <PillGroup label="Background Pattern">
-            {bgKeys.map(k => (
-              <button key={k} className={`pill-btn ${cfg.bgPattern === k ? 'active' : ''}`}
-                onClick={() => up({ bgPattern: k })}>
-                {BG_PATTERNS[k].name}
-              </button>
-            ))}
-          </PillGroup>
-
-          {/* Font Style */}
-          <PillGroup label="Font Style">
-            {fontKeys.map(k => (
-              <button key={k} className={`pill-btn ${cfg.fontStyle === k ? 'active' : ''}`}
-                onClick={() => up({ fontStyle: k })}>
-                {FONT_STYLES[k].name}
-              </button>
-            ))}
-          </PillGroup>
-
-          {/* Live poster preview (scaled) */}
-          <div className="preview-wrapper">
-            <div className="preview-inner" style={{ width: w * scale, height: h * scale, overflow: 'hidden' }}>
-              <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: w, height: h }}>
-                <PosterCanvas config={cfg} />
+          {/* Preview Area */}
+          <div className="preview-area">
+            <div className="zoom-controls">
+              {ZOOM_LEVELS.map(z => (
+                <button key={z.label}
+                  className={`zoom-btn ${zoom === z.value ? 'active' : ''}`}
+                  onClick={() => setZoom(z.value)}>
+                  {z.label}
+                </button>
+              ))}
+            </div>
+            <div className="preview-scroll" ref={measureRef}>
+              <div className="preview-wrapper">
+                <div className="preview-inner" style={{
+                  width: w * previewScale,
+                  height: h * previewScale,
+                  overflow: 'hidden'
+                }}>
+                  <div style={{
+                    transform: `scale(${previewScale})`,
+                    transformOrigin: 'top left',
+                    width: w,
+                    height: h,
+                  }}>
+                    <PosterCanvas config={debouncedCfg} />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Download */}
-          <motion.button className={`dl-btn ${downloading ? 'loading' : done ? 'done' : ''}`}
-            onClick={download} disabled={downloading || !cfg.phoneImage}
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-            {downloading
-              ? <><Loader2 className="spin" size={20} /> Generating PNG...</>
-              : done
-                ? <><CheckCircle2 size={20} /> Downloaded!</>
-                : <><Download size={20} /> Download Poster</>}
-          </motion.button>
-          {!cfg.phoneImage && <p className="hint">Upload a phone image to enable download</p>}
+          {/* Action Bar */}
+          <div className="action-bar">
+            <motion.button className={`dl-btn ${downloading ? 'loading' : done ? 'done' : ''}`}
+              onClick={download} disabled={downloading || !cfg.phoneImage}
+              whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+              {downloading
+                ? <><Loader2 className="spin" size={18} /> Generating...</>
+                : done
+                  ? <><CheckCircle2 size={18} /> Downloaded!</>
+                  : <><Download size={18} /> Download {EXPORT_FORMATS[cfg.exportFormat].name}</>}
+            </motion.button>
+            {!cfg.phoneImage && <p className="hint">Upload a phone image first</p>}
+          </div>
         </div>
       </div>
 
@@ -425,21 +761,27 @@ export default function App() {
   );
 }
 
-/* ── Mini components ──────────────────────────────────────── */
-function Sec({ icon, title, children }: { icon: string | React.ReactNode; title: string; children: React.ReactNode }) {
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Mini Components ━━ */
+function Sec({ id, icon, title, open, toggle, children }: {
+  id: string; icon: string | React.ReactNode; title: string;
+  open: boolean; toggle: (id: string) => void; children: React.ReactNode;
+}) {
   return (
     <div className="section">
-      <div className="section-header">
-        <span>{icon}</span>
+      <div className="section-header" onClick={() => toggle(id)}>
+        <span className="section-icon">{icon}</span>
         <h2 className="section-title">{title}</h2>
+        <ChevronDown size={14} className={`section-chevron ${open ? 'open' : ''}`} />
       </div>
-      <div className="section-body">{children}</div>
+      <div className={`section-body ${open ? '' : 'collapsed'}`}>{children}</div>
     </div>
   );
 }
+
 function IR({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="input-row"><label className="inp-label">{label}</label>{children}</div>;
 }
+
 function UpBox({ label, sub, has, accept, onChange }: {
   label: string; sub: string; has: boolean; accept: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -449,11 +791,12 @@ function UpBox({ label, sub, has, accept, onChange }: {
     <div className={`upload-box ${has ? 'has-file' : ''}`} onClick={() => ref.current?.click()}>
       <input type="file" accept={accept} ref={ref} onChange={onChange} style={{ display: 'none' }} />
       {has
-        ? <><CheckCircle2 size={24} className="upload-check" /><span className="upload-label">{label} ✓</span><span className="upload-sub">Click to change</span></>
-        : <><Upload size={24} className="upload-icon" /><span className="upload-label">{label}</span><span className="upload-sub">{sub}</span></>}
+        ? <><CheckCircle2 size={20} className="upload-check" /><span className="upload-label">{label} ✓</span><span className="upload-sub">Click to change</span></>
+        : <><Upload size={20} className="upload-icon" /><span className="upload-label">{label}</span><span className="upload-sub">{sub}</span></>}
     </div>
   );
 }
+
 function PillGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="pill-group">
@@ -462,18 +805,19 @@ function PillGroup({ label, children }: { label: string; children: React.ReactNo
     </div>
   );
 }
+
 function ColorOverride({ label, value, onChange }: {
   label: string; value: string | null; onChange: (v: string | null) => void;
 }) {
   return (
     <div className="input-row">
       <label className="inp-label">{label}</label>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <input type="color" className="color-picker"
           value={value ?? '#ffffff'}
           onChange={e => onChange(e.target.value)} />
-        <span style={{ fontSize: 11, color: 'var(--text2)', flex: 1 }}>
-          {value ?? <em>theme default</em>}
+        <span style={{ fontSize: 10, color: 'var(--text2)', flex: 1 }}>
+          {value ?? <em>default</em>}
         </span>
         {value && (
           <button className="reset-btn" onClick={() => onChange(null)}>✕</button>

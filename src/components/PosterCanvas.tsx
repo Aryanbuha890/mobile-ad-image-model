@@ -1,7 +1,66 @@
-import React, { forwardRef } from 'react';
-import type { PosterConfig, BadgeStyle, BgPattern, BgMode, TemplateKey } from '../types';
+import React, { forwardRef, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import type { PosterConfig, BadgeStyle, BadgePosition, BgPattern, BgMode, TemplateKey, TextEffect } from '../types';
 import { THEMES } from '../themes';
 import { DIMENSIONS, FONT_STYLES } from '../types';
+
+/* ── Text effect helper ── */
+function textEffectStyle(effect: TextEffect, color: string, acc: string): React.CSSProperties {
+    switch (effect) {
+        case 'outline': return {
+            WebkitTextStroke: `2px ${acc}`,
+            color: 'transparent',
+            paintOrder: 'stroke fill' as any,
+        };
+        case 'gradient': return {
+            background: `linear-gradient(135deg, ${color}, ${acc})`,
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            backgroundClip: 'text',
+        };
+        case 'shadow': return {
+            textShadow: `0 4px 0 rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.4)`,
+        };
+        case 'glow': return {
+            textShadow: `0 0 20px ${acc}88, 0 0 40px ${acc}44, 0 0 80px ${acc}22`,
+        };
+        default: return {};
+    }
+}
+
+/* ── QR Code component ── */
+function QRCodeDisplay({ url, W, H }: { url: string; W: number; H: number }) {
+    const [src, setSrc] = useState<string | null>(null);
+    useEffect(() => {
+        if (!url) { setSrc(null); return; }
+        QRCode.toDataURL(url, {
+            width: 140, margin: 1,
+            color: { dark: '#000000', light: '#FFFFFF' },
+        }).then(setSrc).catch(() => setSrc(null));
+    }, [url]);
+    if (!src) return null;
+    return (
+        <div style={{
+            position: 'absolute', bottom: H * 0.10, left: W * 0.03,
+            background: '#fff', borderRadius: H * 0.012, padding: 6,
+            boxShadow: '0 4px 16px rgba(0,0,0,0.25)', zIndex: 8,
+        }}>
+            <img src={src} alt="QR" crossOrigin="anonymous" style={{ width: H * 0.07, height: H * 0.07, display: 'block' }} />
+        </div>
+    );
+}
+
+/* ── Phone transform helper ── */
+function phoneTransformStyle(config: PosterConfig): React.CSSProperties {
+    const s = config.phoneScale ?? 1;
+    const ox = config.phoneOffsetX ?? 0;
+    const oy = config.phoneOffsetY ?? 0;
+    const r = config.phoneRotation ?? 0;
+    if (s === 1 && ox === 0 && oy === 0 && r === 0) return {};
+    return {
+        transform: `scale(${s}) translate(${ox}%, ${oy}%) rotate(${r}deg)`,
+    };
+}
 
 interface Props { config: PosterConfig; }
 
@@ -36,7 +95,8 @@ const PosterCanvas = forwardRef<HTMLDivElement, Props>(({ config }, ref) => {
                 bgPhoto={config.bgPhoto ?? null}
                 bgPhotoOpacity={config.bgPhotoOpacity ?? 0.35}
                 bgMode={config.bgMode ?? 'design'}
-                showPattern={config.showBgPattern ?? true} />
+                showPattern={config.showBgPattern ?? true}
+                gradientDirection={config.gradientDirection} />
 
             {/* Ribbon */}
             {config.showRibbon && config.ribbonText && (
@@ -57,11 +117,17 @@ const PosterCanvas = forwardRef<HTMLDivElement, Props>(({ config }, ref) => {
             {config.template === 'glass_card' && <GlassCardLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
             {config.template === 'mega_hero' && <MegaHeroLayout W={W} H={H} config={config} th={th} acc={acc} feats={feats} fontFamily={fontFamily} col={col} />}
 
+            {/* QR Code */}
+            {config.showQrCode && config.qrCodeUrl && (
+                <QRCodeDisplay url={config.qrCodeUrl} W={W} H={H} />
+            )}
+
             {/* Watermark */}
             {config.watermark && (
                 <div style={{
                     position: 'absolute', bottom: H * 0.10, right: W * 0.03,
-                    fontSize: H * 0.014, color: 'rgba(255,255,255,0.22)',
+                    fontSize: H * 0.014 * (config.watermarkSize ?? 1),
+                    color: `rgba(255,255,255,${config.watermarkOpacity ?? 0.22})`,
                     fontWeight: 600, letterSpacing: '0.08em',
                     transform: 'rotate(-30deg)', transformOrigin: 'bottom right',
                     pointerEvents: 'none', userSelect: 'none'
@@ -98,9 +164,22 @@ function RibbonBadge({ text, W, H, acc }: { text: string; W: number; H: number; 
 /* ═══════════════════════════════════════════════════════════
    BACKGROUND LAYER
 ═══════════════════════════════════════════════════════════ */
-function BgLayer({ W, H, theme: th, accent, pattern, bgPhoto, bgPhotoOpacity, bgMode, showPattern }: {
+function badgePositionStyle(pos: BadgePosition, W: number, H: number, footerH: number): React.CSSProperties {
+    const base: React.CSSProperties = { position: 'absolute', display: 'flex', zIndex: 5 };
+    switch (pos) {
+        case 'top-left': return { ...base, top: H * 0.10, left: W * 0.03 };
+        case 'top-right': return { ...base, top: H * 0.10, right: W * 0.03 };
+        case 'bottom-left': return { ...base, bottom: footerH + H * 0.012, left: W * 0.03 };
+        case 'bottom-right': return { ...base, bottom: footerH + H * 0.012, right: W * 0.03 };
+        case 'bottom-center': default:
+            return { ...base, bottom: footerH + H * 0.012, left: 0, right: 0, justifyContent: 'center', alignItems: 'center' };
+    }
+}
+
+function BgLayer({ W, H, theme: th, accent, pattern, bgPhoto, bgPhotoOpacity, bgMode, showPattern, gradientDirection }: {
     W: number; H: number; theme: any; accent: string; pattern: BgPattern;
     bgPhoto: string | null; bgPhotoOpacity: number; bgMode: BgMode; showPattern: boolean;
+    gradientDirection?: number;
 }) {
     const svgW = W; const svgH = H;
 
@@ -117,7 +196,7 @@ function BgLayer({ W, H, theme: th, accent, pattern, bgPhoto, bgPhotoOpacity, bg
         <>
             {/* Base gradient — always shown in 'design' mode, also as a base in 'both' */}
             {showBgGradient && (
-                <div style={{ position: 'absolute', inset: 0, background: th.bgGradient }} />
+                <div style={{ position: 'absolute', inset: 0, background: gradientDirection != null ? th.bgGradient.replace(/\d+deg/, `${gradientDirection}deg`) : th.bgGradient }} />
             )}
 
             {/* Optional background photo */}
@@ -281,8 +360,11 @@ function PriceBadge({ W, H, config, th, acc, style, col }: Pick<LayoutProps, 'W'
     const ptxt = th.priceText;
     const bdr = acc;
 
-    const fs_s = H * 0.040;
-    const fs_p = H * 0.054;
+    const pfm = config.priceFontSize ?? 1;
+    const fs_s = H * 0.040 * pfm;
+    const fs_p = H * 0.054 * pfm;
+
+    if (style === 'none') return null;
 
     if (style === 'combined') return (
         <div style={{
@@ -394,8 +476,7 @@ function PriceBadge({ W, H, config, th, acc, style, col }: Pick<LayoutProps, 'W'
         </div>
     );
 
-    // stacked
-    return (
+    if (style === 'stacked') return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: H * 0.012, maxWidth: '100%' }}>
             <div style={{
                 background: sbg, border: `3px solid ${bdr}`, borderRadius: H * 0.022,
@@ -542,9 +623,10 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Model name */}
         <div style={{
             position: 'absolute', top: H * 0.124, width: '100%', textAlign: 'center',
-            fontSize: H * 0.080, fontWeight: 900, color: col.model,
+            fontSize: H * 0.080 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
             letterSpacing: '-0.015em', lineHeight: 1.05,
-            padding: `0 ${W * 0.04}px`, boxSizing: 'border-box'
+            padding: `0 ${W * 0.04}px`, boxSizing: 'border-box',
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -555,10 +637,10 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
             padding: `0 ${W * 0.05}px`, boxSizing: 'border-box',
         }}>
             {row1 && <div style={{
-                fontSize: H * 0.022, fontWeight: 500, color: col.feat,
+                fontSize: H * 0.022 * (config.featFontSize ?? 1), fontWeight: 500, color: col.feat,
                 marginBottom: H * 0.005
             }}>{row1}</div>}
-            {row2 && <div style={{ fontSize: H * 0.022, fontWeight: 500, color: col.feat }}>{row2}</div>}
+            {row2 && <div style={{ fontSize: H * 0.022 * (config.featFontSize ?? 1), fontWeight: 500, color: col.feat }}>{row2}</div>}
         </div>
 
         {/* Phone */}
@@ -577,16 +659,13 @@ function ClassicLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.90, objectFit: 'contain',
-                        zIndex: 1
+                        zIndex: 1, ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
 
         {/* Badge — bottom-anchored so it never overlaps the footer */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center'
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -617,15 +696,16 @@ function BoldCenterLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 letterSpacing: '0.08em', opacity: 0.88
             }}>{config.brand}</div>
             <div style={{
-                fontSize: H * 0.088, fontWeight: 900, color: col.model,
+                fontSize: H * 0.088 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
                 letterSpacing: '-0.02em', lineHeight: 1.0,
                 textShadow: '0 4px 20px rgba(0,0,0,0.4)',
-                padding: `0 ${W * 0.04}px`, textAlign: 'center'
+                padding: `0 ${W * 0.04}px`, textAlign: 'center',
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
             <div style={{
-                fontSize: H * 0.020, color: col.feat,
+                fontSize: H * 0.020 * (config.featFontSize ?? 1), color: col.feat,
                 marginTop: H * 0.006,
                 padding: `0 ${W * 0.06}px`, textAlign: 'center'
             }}>{allFeats}</div>
@@ -646,15 +726,13 @@ function BoldCenterLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.92, objectFit: 'contain',
+                        ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
 
         {/* Badge at bottom overlay */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', zIndex: 3
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -687,9 +765,10 @@ function SideSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
 
             {/* Model */}
             <div style={{
-                fontSize: H * 0.068, fontWeight: 900, color: col.model,
+                fontSize: H * 0.068 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
                 lineHeight: 1.0, letterSpacing: '-0.015em',
-                marginBottom: H * 0.018
+                marginBottom: H * 0.018,
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
@@ -707,7 +786,7 @@ function SideSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 {feats.map((f, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: W * 0.012 }}>
                         <div style={{ width: 6, height: 6, borderRadius: '50%', background: acc, flexShrink: 0 }} />
-                        <span style={{ fontSize: H * 0.020, color: col.feat, fontWeight: 500 }}>{f}</span>
+                        <span style={{ fontSize: H * 0.020 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 500 }}>{f}</span>
                     </div>
                 ))}
             </div>
@@ -729,15 +808,13 @@ function SideSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: '100%', objectFit: 'contain',
+                        ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
 
         {/* Badge — full width, bottom-anchored above footer */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center'
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -784,9 +861,10 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Model name */}
         <div style={{
             position: 'absolute', top: H * 0.098, width: '100%', textAlign: 'center',
-            fontSize: H * 0.078, fontWeight: 900, color: col.model,
+            fontSize: H * 0.078 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
             letterSpacing: '-0.01em', lineHeight: 1.05,
-            padding: `0 ${W * 0.05}px`, boxSizing: 'border-box'
+            padding: `0 ${W * 0.05}px`, boxSizing: 'border-box',
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -803,7 +881,7 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                     borderRadius: H * 0.020, padding: `${H * 0.007}px ${W * 0.025}px`
                 }}>
                     <span style={{
-                        fontSize: H * 0.018, fontWeight: 600, color: col.feat,
+                        fontSize: H * 0.018 * (config.featFontSize ?? 1), fontWeight: 600, color: col.feat,
                     }}>› {f}</span>
                 </div>
             ))}
@@ -824,6 +902,7 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
+                        ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
@@ -835,10 +914,7 @@ function LuxuryLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }} />
 
         {/* Badge — bottom-anchored */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center'
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -875,9 +951,10 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         <div style={{
             position: 'absolute', top: H * 0.128, left: W * 0.04, right: W * 0.04,
             textAlign: 'center',
-            fontSize: H * 0.082, fontWeight: 900, color: col.model,
+            fontSize: H * 0.082 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
             letterSpacing: '-0.015em', lineHeight: 1.0,
             textShadow: neonShadow,
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -898,7 +975,7 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }}>
             {feats.map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.020, color: col.feat, fontWeight: 500,
+                    fontSize: H * 0.020 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 500,
                     padding: `${H * 0.005}px ${W * 0.022}px`,
                     border: `1px solid ${acc}88`, borderRadius: H * 0.018,
                     background: `${acc}15`,
@@ -923,7 +1000,7 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.88, objectFit: 'contain',
-                        zIndex: 1
+                        zIndex: 1, ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
@@ -935,10 +1012,7 @@ function NeonGlowLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }} />
 
         {/* Badge — bottom-anchored above footer */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center'
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -998,10 +1072,11 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
         {/* Model name in top half */}
         <div style={{
             position: 'absolute', top: H * 0.090, width: '100%', textAlign: 'center',
-            fontSize: H * 0.076, fontWeight: 900, color: '#FFFFFF',
+            fontSize: H * 0.076 * (config.modelFontSize ?? 1), fontWeight: 900, color: '#FFFFFF',
             letterSpacing: '-0.015em', lineHeight: 1.0,
             padding: `0 ${W * 0.04}px`, boxSizing: 'border-box',
-            textShadow: '0 4px 20px rgba(0,0,0,0.25)'
+            textShadow: '0 4px 20px rgba(0,0,0,0.25)',
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -1023,6 +1098,7 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain',
+                        ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
@@ -1036,7 +1112,7 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
         }}>
             {feats.map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.020, color: col.feat, fontWeight: 500,
+                    fontSize: H * 0.020 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 500,
                     padding: `${H * 0.005}px ${W * 0.022}px`,
                     background: `${acc}22`, border: `1px solid ${acc}55`,
                     borderRadius: H * 0.016,
@@ -1045,10 +1121,7 @@ function MinimalSplitLayout({ W, H, config, th, acc, feats, col }: LayoutProps) 
         </div>
 
         {/* Badge — bottom-anchored */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} style={config.badgeStyle} col={col} />
         </div>
 
@@ -1116,10 +1189,11 @@ function NeonCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Model name */}
         <div style={{
             position: 'absolute', top: H * 0.118, width: '100%', textAlign: 'center',
-            fontSize: H * 0.080, fontWeight: 900, color: col.model,
+            fontSize: H * 0.080 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
             letterSpacing: '-0.015em', lineHeight: 1.0,
             padding: `0 ${W * 0.06}px`, boxSizing: 'border-box' as const,
-            textShadow: `0 0 30px ${acc}66`
+            textShadow: `0 0 30px ${acc}66`,
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -1133,7 +1207,7 @@ function NeonCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }}>
             {feats.map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.018, color: col.feat, fontWeight: 600,
+                    fontSize: H * 0.018 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 600,
                     padding: `${H * 0.005}px ${W * 0.022}px`,
                     background: `${acc}18`, border: `1px solid ${acc}44`,
                     borderRadius: H * 0.040,
@@ -1156,16 +1230,13 @@ function NeonCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: '100%', objectFit: 'contain',
-                        zIndex: 1
+                        zIndex: 1, ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
 
         {/* Badge */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 3
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
 
@@ -1215,9 +1286,10 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         {/* Model name spanning top of band 2 */}
         <div style={{
             position: 'absolute', top: band1H, width: '100%', textAlign: 'center',
-            fontSize: H * 0.082, fontWeight: 900, color: col.model,
+            fontSize: H * 0.082 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
             letterSpacing: '-0.02em', lineHeight: 0.95,
-            padding: `${H * 0.012}px ${W * 0.04}px 0`, boxSizing: 'border-box' as const
+            padding: `${H * 0.012}px ${W * 0.04}px 0`, boxSizing: 'border-box' as const,
+            ...textEffectStyle(config.textEffect, col.model, acc)
         }}>
             {config.modelName.toUpperCase()}
         </div>
@@ -1238,6 +1310,7 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
                     style={{
                         maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain',
+                        ...phoneTransformStyle(config)
                     }} />
             </div>
         )}
@@ -1253,7 +1326,7 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }}>
             {feats.map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.019, color: col.feat, fontWeight: 600,
+                    fontSize: H * 0.019 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 600,
                     padding: `${H * 0.005}px ${W * 0.020}px`,
                     background: `${acc}22`, border: `1px solid ${acc}55`,
                     borderRadius: H * 0.014,
@@ -1268,10 +1341,7 @@ function TribandLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }} />
 
         {/* Badge */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.018, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', alignItems: 'center'
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
 
@@ -1305,9 +1375,10 @@ function DiagonalCutLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 letterSpacing: '0.12em', opacity: 0.85
             }}>{config.brand.toUpperCase()}</div>
             <div style={{
-                fontSize: H * 0.075, fontWeight: 900, color: th.priceText,
+                fontSize: H * 0.075 * (config.modelFontSize ?? 1), fontWeight: 900, color: th.priceText,
                 lineHeight: 1.0, letterSpacing: '-0.015em',
-                textShadow: '0 4px 20px rgba(0,0,0,0.3)'
+                textShadow: '0 4px 20px rgba(0,0,0,0.3)',
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
@@ -1324,7 +1395,7 @@ function DiagonalCutLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }}>
             {feats.map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.018, color: th.priceText, fontWeight: 600,
+                    fontSize: H * 0.018 * (config.featFontSize ?? 1), color: th.priceText, fontWeight: 600,
                     padding: `${H * 0.004}px ${W * 0.018}px`,
                     background: 'rgba(255,255,255,0.18)', borderRadius: H * 0.014,
                 }}>{f}</span>
@@ -1345,15 +1416,12 @@ function DiagonalCutLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                     borderRadius: '50%',
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
-                    style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                    style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', ...phoneTransformStyle(config) }} />
             </div>
         )}
 
         {/* Badge */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.014, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', zIndex: 4
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
 
@@ -1392,7 +1460,7 @@ function SpotlightLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                     borderRadius: '50%',
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
-                    style={{ maxHeight: '100%', maxWidth: W * 0.92, objectFit: 'contain' }} />
+                    style={{ maxHeight: '100%', maxWidth: W * 0.92, objectFit: 'contain', ...phoneTransformStyle(config) }} />
             </div>
         )}
 
@@ -1406,10 +1474,11 @@ function SpotlightLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
             zIndex: 2
         }}>
             <div style={{
-                fontSize: H * 0.060, fontWeight: 900, color: '#FFFFFF',
+                fontSize: H * 0.060 * (config.modelFontSize ?? 1), fontWeight: 900, color: '#FFFFFF',
                 lineHeight: 1.0, textAlign: 'center',
                 textShadow: '0 2px 15px rgba(0,0,0,0.5)',
-                marginBottom: H * 0.006
+                marginBottom: H * 0.006,
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
@@ -1420,7 +1489,7 @@ function SpotlightLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
             }}>
                 {feats.slice(0, 4).map((f, i) => (
                     <span key={i} style={{
-                        fontSize: H * 0.017, color: 'rgba(255,255,255,0.80)', fontWeight: 500,
+                        fontSize: H * 0.017 * (config.featFontSize ?? 1), color: 'rgba(255,255,255,0.80)', fontWeight: 500,
                     }}>• {f}</span>
                 ))}
             </div>
@@ -1476,8 +1545,9 @@ function GlassCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
             {/* Model name */}
             <div style={{
                 textAlign: 'center', padding: `0 ${W * 0.04}px`,
-                fontSize: H * 0.072, fontWeight: 900, color: col.model,
-                lineHeight: 1.0, letterSpacing: '-0.015em'
+                fontSize: H * 0.072 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
+                lineHeight: 1.0, letterSpacing: '-0.015em',
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
@@ -1489,7 +1559,7 @@ function GlassCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
             }}>
                 {feats.map((f, i) => (
                     <span key={i} style={{
-                        fontSize: H * 0.017, color: col.feat, fontWeight: 500,
+                        fontSize: H * 0.017 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 500,
                         padding: `${H * 0.004}px ${W * 0.018}px`,
                         background: `${acc}15`, border: `1px solid ${acc}33`,
                         borderRadius: H * 0.014,
@@ -1513,15 +1583,12 @@ function GlassCardLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                     borderRadius: '50%',
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
-                    style={{ maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain' }} />
+                    style={{ maxHeight: '100%', maxWidth: W * 0.85, objectFit: 'contain', ...phoneTransformStyle(config) }} />
             </div>
         )}
 
         {/* Badge */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.014, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', zIndex: 3
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
 
@@ -1555,9 +1622,10 @@ function MegaHeroLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                 letterSpacing: '0.15em', opacity: 0.8
             }}>{config.brand.toUpperCase()}</div>
             <div style={{
-                fontSize: H * 0.058, fontWeight: 900, color: col.model,
+                fontSize: H * 0.058 * (config.modelFontSize ?? 1), fontWeight: 900, color: col.model,
                 lineHeight: 1.0, letterSpacing: '-0.02em', textAlign: 'center',
-                padding: `0 ${W * 0.04}px`
+                padding: `0 ${W * 0.04}px`,
+                ...textEffectStyle(config.textEffect, col.model, acc)
             }}>
                 {config.modelName.toUpperCase()}
             </div>
@@ -1580,7 +1648,7 @@ function MegaHeroLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
                     borderRadius: '50%',
                 }} />
                 <img src={config.phoneImage} alt="" crossOrigin="anonymous"
-                    style={{ maxHeight: '100%', maxWidth: W * 0.95, objectFit: 'contain' }} />
+                    style={{ maxHeight: '100%', maxWidth: W * 0.95, objectFit: 'contain', ...phoneTransformStyle(config) }} />
             </div>
         )}
 
@@ -1593,7 +1661,7 @@ function MegaHeroLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         }}>
             {feats.slice(0, 4).map((f, i) => (
                 <span key={i} style={{
-                    fontSize: H * 0.016, color: col.feat, fontWeight: 600,
+                    fontSize: H * 0.016 * (config.featFontSize ?? 1), color: col.feat, fontWeight: 600,
                     padding: `${H * 0.004}px ${W * 0.018}px`,
                     background: `${acc}18`, border: `1px solid ${acc}44`,
                     borderRadius: H * 0.016,
@@ -1602,10 +1670,7 @@ function MegaHeroLayout({ W, H, config, th, acc, feats, col }: LayoutProps) {
         </div>
 
         {/* Badge */}
-        <div style={{
-            position: 'absolute', bottom: footerH + H * 0.012, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', zIndex: 3
-        }}>
+        <div style={badgePositionStyle(config.badgePosition ?? 'bottom-center', W, H, footerH)}>
             <PriceBadge W={W} H={H} config={config} th={th} acc={acc} col={col} style={config.badgeStyle} />
         </div>
 
