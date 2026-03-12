@@ -305,23 +305,30 @@ interface LayoutProps {
 }
 
 function Logo({ W, H, config, th }: Pick<LayoutProps, 'W' | 'H' | 'config' | 'th'>) {
+    const scale = config.logoScale ?? 1.0;
     return (
         <div style={{
-            position: 'absolute', top: H * 0.020, right: W * 0.035,
-            background: th.logoPillBg, borderRadius: H * 0.018,
-            padding: `${H * 0.010}px ${W * 0.022}px`,
+            position: 'absolute', top: H * 0.025, right: W * 0.035,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            minWidth: W * 0.15, minHeight: H * 0.062,
-            boxShadow: '0 2px 14px rgba(0,0,0,0.13)',
-            border: '1px solid rgba(255,255,255,0.25)'
+            zIndex: 10
         }}>
             {config.logoImage
                 ? <img src={config.logoImage} alt="logo" crossOrigin="anonymous"
-                    style={{ maxHeight: H * 0.052, maxWidth: W * 0.18, objectFit: 'contain' }} />
-                : <span style={{
+                    style={{ 
+                        maxHeight: H * 0.08 * scale, 
+                        maxWidth: W * 0.25 * scale, 
+                        objectFit: 'contain' 
+                    }} />
+                : <div style={{
+                    background: th.logoPillBg, borderRadius: H * 0.018,
+                    padding: `${H * 0.010}px ${W * 0.022}px`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    boxShadow: '0 2px 14px rgba(0,0,0,0.13)',
+                    border: '1px solid rgba(255,255,255,0.25)'
+                }}><span style={{
                     fontSize: H * 0.020, fontWeight: 800, color: th.modelColor,
                     letterSpacing: '0.04em'
-                }}>{config.shopName}</span>}
+                }}>{config.shopName}</span></div>}
         </div>
     );
 }

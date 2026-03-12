@@ -59,6 +59,7 @@ const DEFAULT: PosterConfig = {
   phoneOffsetX: 0,
   phoneOffsetY: 0,
   phoneRotation: 0,
+  logoScale: 1.0,
   fontStyle: 'outfit',
   modelFontSize: 1.0,
   featFontSize: 1.0,
@@ -411,6 +412,13 @@ export default function App() {
               <IR label="Instagram"><input className="inp" value={cfg.instagram} onChange={e => up({ instagram: e.target.value })} /></IR>
             </div>
             <IR label="Address"><input className="inp" value={cfg.address} onChange={e => up({ address: e.target.value })} /></IR>
+            {cfg.logoImage && (
+              <IR label={`Logo Size: ${Math.round(cfg.logoScale * 100)}%`}>
+                <input type="range" className="slider" min={0.2} max={3.0} step={0.05}
+                  value={cfg.logoScale}
+                  onChange={e => up({ logoScale: parseFloat(e.target.value) })} />
+              </IR>
+            )}
           </Sec>
 
           {/* Product */}

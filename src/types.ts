@@ -32,6 +32,7 @@ export interface PosterConfig {
   instagram: string;
   address: string;
   logoImage: string | null;
+  logoScale: number;
 
   // Product Info
   brand: string;
