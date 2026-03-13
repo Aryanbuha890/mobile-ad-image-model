@@ -70,6 +70,9 @@ const DEFAULT: PosterConfig = {
   watermarkSize: 1.0,
   showRibbon: false,
   ribbonText: 'SPECIAL OFFER',
+  ribbonOffsetX: 0,
+  ribbonOffsetY: 0,
+  transparentFooter: true,
   exportFormat: 'png',
   exportScale: 2,
   jpegQuality: 0.92,
@@ -162,6 +165,7 @@ export default function App() {
   const [zoom, setZoom] = useState(0); // 0 = fit
   const [userPresets, setUserPresets] = useState<DesignPreset[]>(loadUserPresets);
   const [measureRef, bounds] = useMeasure();
+  const [showBgGallery, setShowBgGallery] = useState(false);
 
   // Collapsible section state
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -369,6 +373,56 @@ export default function App() {
             <UpBox label="Background Image" sub="Custom background"
               has={!!cfg.bgPhoto} accept="image/*"
               onChange={e => imgUpload(e, 'bgPhoto')} />
+            
+            <div className="inp-label" style={{ marginTop: 12 }}>Or choose a Preset Background:</div>
+            <button className="reset-btn" style={{ marginBottom: 4 }}
+              onClick={() => setShowBgGallery(v => !v)}>
+              {showBgGallery ? '▲ Hide Gallery' : '▼ Browse 51 Backgrounds'}
+            </button>
+            {showBgGallery && (
+              <div style={{
+                display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5,
+                maxHeight: 200, overflowY: 'auto', paddingRight: 2,
+              }}>
+                {Array.from({ length: 51 }).map((_, i) => {
+                  const src = `/${i + 1}.png`;
+                  const isActive = cfg.bgPhoto === src;
+                  return (
+                    <button key={i} onClick={() => { up({ bgPhoto: src, bgMode: 'both' }); setShowBgGallery(false); }}
+                      title={`Background ${i + 1}`}
+                      style={{
+                        aspectRatio: '16/9', borderRadius: 6, overflow: 'hidden',
+                        border: isActive ? '2px solid var(--accent)' : '1px solid var(--border)',
+                        padding: 0, cursor: 'pointer', background: 'var(--bg2)',
+                        position: 'relative', display: 'block',
+                      }}>
+                      <img src={src} alt={`bg-${i + 1}`} loading="lazy"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      <span style={{
+                        position: 'absolute', bottom: 2, right: 4,
+                        fontSize: 9, color: 'rgba(255,255,255,0.8)', fontWeight: 700,
+                        textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+                      }}>{i + 1}</span>
+                      {isActive && (
+                        <div style={{
+                          position: 'absolute', inset: 0,
+                          background: 'rgba(99,102,241,0.25)',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center'
+                        }}>
+                          <span style={{ fontSize: 16, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>✓</span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {cfg.bgPhoto?.startsWith('/') && (
+              <button className="reset-btn" style={{ marginTop: 4 }}
+                onClick={() => up({ bgPhoto: null, bgMode: 'design' })}>
+                ✕ Remove Preset Background
+              </button>
+            )}
             {cfg.bgPhoto && (
               <>
                 <IR label={`Visibility: ${Math.round(cfg.bgPhotoOpacity * 100)}%`}>
@@ -419,6 +473,12 @@ export default function App() {
                   onChange={e => up({ logoScale: parseFloat(e.target.value) })} />
               </IR>
             )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--text1)', marginTop: 12 }}>
+              <input type="checkbox" checked={cfg.transparentFooter}
+                onChange={e => up({ transparentFooter: e.target.checked })}
+                style={{ accentColor: 'var(--accent)', width: 14, height: 14 }} />
+              Transparent Footer
+            </label>
           </Sec>
 
           {/* Product */}
@@ -525,11 +585,23 @@ export default function App() {
               Show ribbon badge
             </label>
             {cfg.showRibbon && (
-              <IR label="Ribbon Text">
-                <input className="inp" value={cfg.ribbonText}
-                  placeholder="SPECIAL OFFER / DIWALI SALE"
-                  onChange={e => up({ ribbonText: e.target.value })} />
-              </IR>
+              <>
+                <IR label="Ribbon Text">
+                  <input className="inp" value={cfg.ribbonText}
+                    placeholder="SPECIAL OFFER / DIWALI SALE"
+                    onChange={e => up({ ribbonText: e.target.value })} />
+                </IR>
+                <IR label={`Horizontal Offset: ${cfg.ribbonOffsetX > 0 ? '+' : ''}${cfg.ribbonOffsetX}%`}>
+                  <input type="range" className="slider" min={-50} max={50} step={1}
+                    value={cfg.ribbonOffsetX}
+                    onChange={e => up({ ribbonOffsetX: parseInt(e.target.value) })} />
+                </IR>
+                <IR label={`Vertical Offset: ${cfg.ribbonOffsetY > 0 ? '+' : ''}${cfg.ribbonOffsetY}%`}>
+                  <input type="range" className="slider" min={-50} max={50} step={1}
+                    value={cfg.ribbonOffsetY}
+                    onChange={e => up({ ribbonOffsetY: parseInt(e.target.value) })} />
+                </IR>
+              </>
             )}
           </Sec>
 
@@ -779,9 +851,27 @@ function Sec({ id, icon, title, open, toggle, children }: {
       <div className="section-header" onClick={() => toggle(id)}>
         <span className="section-icon">{icon}</span>
         <h2 className="section-title">{title}</h2>
-        <ChevronDown size={14} className={`section-chevron ${open ? 'open' : ''}`} />
+        <motion.div
+           animate={{ rotate: open ? 180 : 0 }}
+           transition={{ duration: 0.2 }}
+           style={{ display: 'flex' }}
+        >
+          <ChevronDown size={14} className="section-chevron" />
+        </motion.div>
       </div>
-      <div className={`section-body ${open ? '' : 'collapsed'}`}>{children}</div>
+      <motion.div
+        initial={false}
+        animate={{
+          height: open ? 'auto' : 0,
+          opacity: open ? 1 : 0,
+          marginTop: open ? 12 : 0,
+          marginBottom: open ? 12 : 0
+        }}
+        transition={{ duration: 0.3, ease: 'easeInOut' }}
+        style={{ overflow: 'hidden' }}
+      >
+        <div className="section-body">{children}</div>
+      </motion.div>
     </div>
   );
 }

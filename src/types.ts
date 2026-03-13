@@ -14,7 +14,7 @@ export type ThemeKey =
   | 'cherry_blossom'
   | 'royal_navy';
 
-export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband' | 'diagonal_cut' | 'spotlight' | 'glass_card' | 'mega_hero';
+export type TemplateKey = 'classic' | 'bold_center' | 'side_split' | 'luxury' | 'neon_glow' | 'minimal_split' | 'neon_card' | 'triband' | 'diagonal_cut' | 'spotlight' | 'glass_card' | 'mega_hero' | 'pro_tailwind_hero';
 export type BadgeStyle = 'none' | 'combined' | 'separate' | 'wide_banner' | 'stacked' | 'tag_ribbon' | 'circle_price' | 'gradient_bar';
 export type BgPattern = 'swoosh' | 'grid' | 'dots' | 'diagonal' | 'waves' | 'clean' | 'circles' | 'hexagon' | 'cross' | 'radial';
 export type BgMode = 'design' | 'photo' | 'both';
@@ -90,11 +90,16 @@ export interface PosterConfig {
   // Ribbon
   showRibbon: boolean;
   ribbonText: string;
+  ribbonOffsetX: number;
+  ribbonOffsetY: number;
 
   // Export
   exportFormat: ExportFormat;
   exportScale: ExportScale;
   jpegQuality: number;
+
+  // Footer
+  transparentFooter: boolean;
 
   // QR Code
   qrCodeUrl: string;
@@ -124,6 +129,7 @@ export const TEMPLATES: Record<TemplateKey, { name: string; desc: string }> = {
   spotlight: { name: 'Spotlight', desc: 'Large phone hero with text bar' },
   glass_card: { name: 'Glass Card', desc: 'Frosted glass card over gradient' },
   mega_hero: { name: 'Mega Hero', desc: 'Huge phone, minimal overlay text' },
+  pro_tailwind_hero: { name: 'Pro Modern', desc: 'Sleek, highly professional layout' },
 };
 
 export const BADGE_STYLES: Record<BadgeStyle, { name: string }> = {
