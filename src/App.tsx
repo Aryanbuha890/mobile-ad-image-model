@@ -1,14 +1,16 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import html2canvas from 'html2canvas';
 import { motion } from 'motion/react';
 import useMeasure from 'react-use-measure';
 import {
   Upload, Download, Loader2, CheckCircle2,
-  IndianRupee, ChevronDown, Sparkles, Tag, Type, Image,
+  IndianRupee, ChevronDown, Sparkles, Tag, Type, Image as ImageIcon,
   Undo2, Redo2, Save, Trash2, ZoomIn,
   RotateCcw, Move, Maximize,
-  QrCode, FileImage, Settings2,
+  QrCode, FileImage, Settings2, AlertCircle,
 } from 'lucide-react';
+import { useAuth } from './contexts/AuthContext';
 import PosterCanvas from './components/PosterCanvas';
 import { THEMES } from './themes';
 import {
@@ -86,6 +88,9 @@ const ACCENT_PRESETS = [
 ];
 
 const STORAGE_OPTS = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
+const BG_TOTAL = 51;
+const BG_BATCH_SIZE = 12;
+const BG_PRELOAD_CHUNK = 4;
 const ZOOM_LEVELS = [
   { label: 'Fit', value: 0 },
   { label: '50%', value: 0.5 },
@@ -157,19 +162,23 @@ function saveUserPresets(presets: DesignPreset[]) {
   localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
 }
 
-export default function App() {
+export default function App({ embedded = false }: { embedded?: boolean }) {
   const { cfg, update: up, set: setCfg, undo, redo, canUndo, canRedo } = useHistory(DEFAULT);
+  const { canGenerateMore, useCredit, creditsRemaining } = useAuth();
   const [downloading, setDl] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
   const exportRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0); // 0 = fit
   const [userPresets, setUserPresets] = useState<DesignPreset[]>(loadUserPresets);
   const [measureRef, bounds] = useMeasure();
   const [showBgGallery, setShowBgGallery] = useState(false);
+  const [bgVisibleCount, setBgVisibleCount] = useState(BG_BATCH_SIZE);
+  const bgPreloadedRef = useRef<Set<string>>(new Set());
 
   // Collapsible section state
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    images: true, bgmode: true, shop: false, product: true, ribbon: false,
+    images: false, bgmode: false, shop: false, product: false, ribbon: false,
     watermark: false, colors: false, accent: false, phone: false, typography: false,
     size: false, export: false, qrcode: false, presets: true,
   });
@@ -177,6 +186,10 @@ export default function App() {
   const toggleSection = useCallback((key: string) => {
     setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
   }, []);
+
+  useEffect(() => {
+    if (showBgGallery) setBgVisibleCount(BG_BATCH_SIZE);
+  }, [showBgGallery]);
 
   // Debounce config for preview (avoids re-render storms on typing)
   const debouncedCfg = useDebouncedValue(cfg, 150);
@@ -200,7 +213,24 @@ export default function App() {
 
   const download = async () => {
     if (!exportRef.current) return;
+
+    // Check if user has credits
+    if (!canGenerateMore) {
+      setError('No credits remaining. Contact admin to request more.');
+      setTimeout(() => setError(''), 3000);
+      return;
+    }
+
+    // Check if phone image is uploaded
+    if (!cfg.phoneImage) {
+      setError('Please upload a phone image first');
+      setTimeout(() => setError(''), 3000);
+      return;
+    }
+
     setDl(true);
+    setError('');
+
     try {
       await document.fonts.ready;
       await new Promise(r => setTimeout(r, 600));
@@ -214,17 +244,25 @@ export default function App() {
         logging: false,
         width: pw,
         height: ph,
-        windowWidth: pw,
-        windowHeight: ph,
       });
       const link = document.createElement('a');
       const quality = cfg.exportFormat === 'jpeg' ? cfg.jpegQuality : undefined;
       link.download = `poster-${cfg.modelName.replace(/\s+/g, '-').toLowerCase()}.${fmt.ext}`;
       link.href = can.toDataURL(fmt.mime, quality);
       link.click();
-      setDone(true);
-      setTimeout(() => setDone(false), 3000);
-    } catch (e) { console.error(e); }
+
+      // Use credit after successful download
+      const creditUsed = await useCredit();
+      if (creditUsed) {
+        setDone(true);
+        setTimeout(() => setDone(false), 3000);
+      } else {
+        setError('Failed to process credit. Please try again.');
+      }
+    } catch (e) {
+      console.error(e);
+      setError('Failed to generate image. Please try again.');
+    }
     setDl(false);
   };
 
@@ -284,30 +322,138 @@ export default function App() {
   const textEffectKeys = Object.keys(TEXT_EFFECTS) as TextEffect[];
   const badgePosKeys = Object.keys(BADGE_POSITIONS) as BadgePosition[];
   const exportFmtKeys = Object.keys(EXPORT_FORMATS) as ExportFormat[];
+  const bgImageSources = useMemo(
+    () => Array.from({ length: BG_TOTAL }, (_, i) => `/${i + 1}.png`),
+    [],
+  );
+
+  const preloadBgImage = useCallback((src: string) => {
+    if (bgPreloadedRef.current.has(src)) return;
+
+    const img = new window.Image();
+    img.decoding = 'async';
+    img.fetchPriority = 'low';
+
+    const markLoaded = () => {
+      bgPreloadedRef.current.add(src);
+    };
+
+    img.onload = markLoaded;
+    img.src = src;
+
+    if (img.complete) markLoaded();
+  }, []);
+
+  useEffect(() => {
+    // Optimized preloading: Only preload 24 images total (current + next batch)
+    const toPreload = bgImageSources.slice(0, Math.min(bgVisibleCount + BG_BATCH_SIZE, BG_TOTAL));
+    toPreload.forEach(preloadBgImage);
+  }, [bgVisibleCount, bgImageSources, preloadBgImage]);
+
+  useEffect(() => {
+    if (cfg.bgPhoto?.startsWith('/') && !cfg.bgPhoto.startsWith('data:')) {
+      preloadBgImage(cfg.bgPhoto);
+    }
+  }, [cfg.bgPhoto, preloadBgImage]);
+
+  const visibleBgIndexes = useMemo(
+    () => Array.from({ length: Math.min(bgVisibleCount, BG_TOTAL) }, (_, i) => i + 1),
+    [bgVisibleCount],
+  );
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${embedded ? 'embedded-shell' : ''}`}>
       {/* ── Navbar ── */}
-      <nav className="navbar">
-        <div className="navbar-brand">
-          <div className="brand-icon"><Sparkles size={16} /></div>
-          <div>
-            <h1 className="brand-title">Poster Studio</h1>
-            <p className="brand-sub">Professional Ad Generator</p>
+      {(() => {
+        const actions = (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'nowrap' }}>
+            
+            {/* Undo/Redo Group */}
+            <div style={{ display: 'flex', alignItems: 'center', borderRadius: '10px', backgroundColor: '#12151E', border: '1px solid #252A3A', overflow: 'hidden' }}>
+              <button 
+                onClick={undo} 
+                disabled={!canUndo} 
+                style={{ 
+                  padding: '8px 12px', background: 'transparent', border: 'none', cursor: canUndo ? 'pointer' : 'not-allowed', color: canUndo ? '#E8EEFF' : '#444', 
+                  borderRight: '1px solid #252A3A', transition: 'all 0.2s'
+                }} 
+                title="Undo (Ctrl+Z)"
+              >
+                <Undo2 size={14} />
+              </button>
+              <button 
+                onClick={redo} 
+                disabled={!canRedo} 
+                style={{ 
+                  padding: '8px 12px', background: 'transparent', border: 'none', cursor: canRedo ? 'pointer' : 'not-allowed', color: canRedo ? '#E8EEFF' : '#444', 
+                  transition: 'all 0.2s'
+                }} 
+                title="Redo (Ctrl+Y)"
+              >
+                <Redo2 size={14} />
+              </button>
+            </div>
+
+            {/* Status Indicators */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#22C55E', backgroundColor: 'rgba(34, 197, 94, 0.05)', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(34, 197, 94, 0.1)' }}>
+              <div style={{ width: '6px', height: '6px', borderRadius: '999px', backgroundColor: '#22C55E' }}></div>
+              <span>LIVE</span>
+            </div>
+
+            {/* Error / Status Messages */}
+            {(error || !cfg.phoneImage || (!canGenerateMore && cfg.phoneImage)) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', fontWeight: 'bold' }}>
+                <span style={{ 
+                  color: error || (!canGenerateMore && cfg.phoneImage) ? '#EF4444' : '#8090B8',
+                  maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+                }}>
+                  {error || (!cfg.phoneImage ? 'Upload phone image first' : 'No credits remaining')}
+                </span>
+              </div>
+            )}
+
+            {/* Primary Action Button */}
+            <motion.button
+              onClick={download}
+              disabled={downloading || !cfg.phoneImage || !canGenerateMore}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '12px', border: 'none', cursor: (downloading || !cfg.phoneImage || !canGenerateMore) ? 'not-allowed' : 'pointer',
+                backgroundColor: done ? '#22C55E' : '#4F7FFF',
+                color: '#FFFFFF', fontSize: '13px', fontWeight: 'bold', boxShadow: '0 4px 12px rgba(79, 127, 255, 0.2)',
+                opacity: (!cfg.phoneImage || !canGenerateMore) && !downloading ? 0.5 : 1
+              }}
+            >
+              {downloading ? (
+                <><Loader2 className="animate-spin" size={16} /> <span style={{display: 'none', sm: 'inline'}}>Generating...</span></>
+              ) : done ? (
+                <><CheckCircle2 size={16} /> <span style={{display: 'none', sm: 'inline'}}>Finished</span></>
+              ) : (
+                <><Download size={16} /> <span style={{display: 'none', sm: 'inline'}}>Download</span></>
+              )}
+            </motion.button>
           </div>
-        </div>
-        <div className="navbar-actions">
-          <div className="undo-redo">
-            <button className="undo-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-              <Undo2 size={14} />
-            </button>
-            <button className="undo-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">
-              <Redo2 size={14} />
-            </button>
-          </div>
-          <span className="live-badge">● LIVE</span>
-        </div>
-      </nav>
+        );
+
+        if (embedded) {
+          const portalTarget = document.getElementById('studio-toolbar-portal');
+          return portalTarget ? createPortal(actions, portalTarget) : null;
+        }
+
+        return (
+          <nav className="navbar">
+            <div className="navbar-brand">
+              <div className="brand-icon"><Sparkles size={16} /></div>
+              <div>
+                <h1 className="brand-title">Poster Studio</h1>
+                <p className="brand-sub">Professional Ad Generator</p>
+              </div>
+            </div>
+            {actions}
+          </nav>
+        );
+      })()}
 
       <div className="main-layout">
         {/* ══════ LEFT PANEL: Controls ══════ */}
@@ -355,7 +501,7 @@ export default function App() {
           </Sec>
 
           {/* Background Mode */}
-          <Sec id="bgmode" icon={<Image size={13} />} title="Background"
+          <Sec id="bgmode" icon={<ImageIcon size={13} />} title="Background"
             open={openSections.bgmode} toggle={toggleSection}>
             <div className="pill-row" style={{ marginBottom: 4 }}>
               {bgModeKeys.map(k => (
@@ -377,45 +523,57 @@ export default function App() {
             <div className="inp-label" style={{ marginTop: 12 }}>Or choose a Preset Background:</div>
             <button className="reset-btn" style={{ marginBottom: 4 }}
               onClick={() => setShowBgGallery(v => !v)}>
-              {showBgGallery ? '▲ Hide Gallery' : '▼ Browse 51 Backgrounds'}
+              {showBgGallery ? '▲ Hide Gallery' : `▼ Browse ${BG_TOTAL} Backgrounds`}
             </button>
             {showBgGallery && (
-              <div style={{
-                display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5,
-                maxHeight: 200, overflowY: 'auto', paddingRight: 2,
-              }}>
-                {Array.from({ length: 51 }).map((_, i) => {
-                  const src = `/${i + 1}.png`;
-                  const isActive = cfg.bgPhoto === src;
-                  return (
-                    <button key={i} onClick={() => { up({ bgPhoto: src, bgMode: 'both' }); setShowBgGallery(false); }}
-                      title={`Background ${i + 1}`}
-                      style={{
-                        aspectRatio: '16/9', borderRadius: 6, overflow: 'hidden',
-                        border: isActive ? '2px solid var(--accent)' : '1px solid var(--border)',
-                        padding: 0, cursor: 'pointer', background: 'var(--bg2)',
-                        position: 'relative', display: 'block',
-                      }}>
-                      <img src={src} alt={`bg-${i + 1}`} loading="lazy"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                      <span style={{
-                        position: 'absolute', bottom: 2, right: 4,
-                        fontSize: 9, color: 'rgba(255,255,255,0.8)', fontWeight: 700,
-                        textShadow: '0 1px 3px rgba(0,0,0,0.8)'
-                      }}>{i + 1}</span>
-                      {isActive && (
-                        <div style={{
-                          position: 'absolute', inset: 0,
-                          background: 'rgba(99,102,241,0.25)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center'
+              <>
+                <div style={{
+                  display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px',
+                  maxHeight: '320px', overflowY: 'auto', padding: '4px', marginTop: '12px',
+                  width: '100%', minWidth: '0'
+                }}>
+                  {visibleBgIndexes.map((n) => {
+                    const src = `/${n}.png`;
+                    const isActive = cfg.bgPhoto === src;
+                    return (
+                      <button key={n} onClick={() => { up({ bgPhoto: src, bgMode: 'both' }); setShowBgGallery(false); }}
+                        title={`Background ${n}`}
+                        style={{
+                          aspectRatio: '16/9', borderRadius: '8px', overflow: 'hidden',
+                          border: isActive ? '2px solid #4F7FFF' : '1px solid #252A3A',
+                          padding: 0, cursor: 'pointer', background: '#12151E',
+                          position: 'relative', display: 'block', width: '100%', minWidth: '0'
                         }}>
-                          <span style={{ fontSize: 16, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>✓</span>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                        <img src={src} alt={`bg-${n}`} loading="lazy" decoding="async"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        <span style={{
+                          position: 'absolute', bottom: '2px', right: '4px',
+                          fontSize: '9px', color: 'rgba(255,255,255,0.8)', fontWeight: '700',
+                          textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+                        }}>{n}</span>
+                        {isActive && (
+                          <div style={{
+                            position: 'absolute', inset: 0,
+                            background: 'rgba(79,127,255,0.25)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center'
+                          }}>
+                            <span style={{ fontSize: '16px', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>✓</span>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {bgVisibleCount < BG_TOTAL && (
+                  <button
+                    className="reset-btn"
+                    style={{ marginTop: '12px', width: '100%', textAlign: 'center', padding: '8px', backgroundColor: 'rgba(79, 127, 255, 0.05)', borderRadius: '8px', border: '1px solid rgba(79, 127, 255, 0.1)', color: '#4F7FFF', fontWeight: 'bold' }}
+                    onClick={() => setBgVisibleCount(v => Math.min(v + BG_BATCH_SIZE, BG_TOTAL))}
+                  >
+                    Load More ({Math.min(bgVisibleCount, BG_TOTAL)} / {BG_TOTAL})
+                  </button>
+                )}
+              </>
             )}
             {cfg.bgPhoto?.startsWith('/') && (
               <button className="reset-btn" style={{ marginTop: 4 }}
@@ -814,29 +972,21 @@ export default function App() {
             </div>
           </div>
 
-          {/* Action Bar */}
-          <div className="action-bar">
-            <motion.button className={`dl-btn ${downloading ? 'loading' : done ? 'done' : ''}`}
-              onClick={download} disabled={downloading || !cfg.phoneImage}
-              whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-              {downloading
-                ? <><Loader2 className="spin" size={18} /> Generating...</>
-                : done
-                  ? <><CheckCircle2 size={18} /> Downloaded!</>
-                  : <><Download size={18} /> Download {EXPORT_FORMATS[cfg.exportFormat].name}</>}
-            </motion.button>
-            {!cfg.phoneImage && <p className="hint">Upload a phone image first</p>}
-          </div>
+
         </div>
       </div>
 
-      {/* Hidden full-size export div */}
-      <div style={{
-        position: 'fixed', top: -99999, left: -99999, pointerEvents: 'none',
-        width: w, height: h, overflow: 'hidden',
-      }}>
-        <PosterCanvas ref={exportRef} config={cfg} />
-      </div>
+      {/* Hidden full-size export div — rendered to body via portal so app-shell overflow:hidden doesn't clip it */}
+      {createPortal(
+        <div style={{
+          position: 'fixed', top: 0, left: '110vw',
+          width: w, height: h, overflow: 'hidden',
+          opacity: 0, pointerEvents: 'none', zIndex: -999,
+        }} aria-hidden="true">
+          <PosterCanvas ref={exportRef} config={cfg} />
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

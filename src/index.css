@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;600;700;800;900&family=Poppins:wght@400;500;600;700;800&family=Raleway:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
 
 *,
 *::before,
@@ -41,11 +41,12 @@ body {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  position: relative;
 }
 
 /* ── Navbar ── */
 .navbar {
-  height: 52px;
+  height: 58px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -134,8 +135,25 @@ body {
 .main-layout {
   display: grid;
   grid-template-columns: 340px 1fr;
-  height: calc(100vh - 52px);
+  height: calc(100% - 58px);
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .main-layout {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .left-panel {
+    border-right: none;
+    border-top: 1px solid var(--border);
+    flex: 1;
+    min-height: 40%;
+  }
+  .right-panel {
+    flex: 1.2;
+    min-height: 50%;
+  }
 }
 
 /* ── Left Panel (Controls) ── */
@@ -445,6 +463,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 
 /* Pill toolbar row above preview */
@@ -523,6 +542,7 @@ body {
 /* ── Preview Area ── */
 .preview-area {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -611,26 +631,28 @@ body {
   justify-content: center;
   gap: 10px;
   flex-shrink: 0;
+  z-index: 6;
 }
 
 /* ── Download Button ── */
 .dl-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 28px;
-  border-radius: var(--radius);
+  gap: 6px;
+  padding: 7px 18px;
+  border-radius: var(--rsm);
   background: linear-gradient(135deg, #4F7FFF, #6B5CF6);
   color: #fff;
   font-family: 'Outfit', sans-serif;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   border: none;
   cursor: pointer;
   transition: all .2s;
   box-shadow: 0 4px 16px rgba(79, 127, 255, .3);
-  min-width: 180px;
+  min-width: 130px;
   justify-content: center;
+  white-space: nowrap;
 }
 
 .dl-btn:hover:not(:disabled) {
@@ -831,5 +853,14 @@ body {
 
   .preview-area {
     min-height: 400px;
+  }
+
+  .action-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .action-bar > div {
+    width: 100%;
   }
 }
